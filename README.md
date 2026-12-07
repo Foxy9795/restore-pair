@@ -14,6 +14,21 @@ python restore_rehearsal.py demo.sqlite --min-rows orders=3 --json
 
 The first rehearsal passes. The second restores the same file but exits 1 because the restored order count is below the declared minimum. An assertion with `=0` only checks table presence. Add one assertion per essential table using repeated `--min-rows`.
 
+
+## Find the newest usable recovery candidate
+
+A sound database can still be the wrong recovery point. Rehearse candidates in your chosen order using a shared recovery contract:
+
+```sh
+python examples/make_series_demo.py demo-backups
+python recover_series.py examples/recovery_contract.json demo-backups/latest.sqlite demo-backups/previous.sqlite --json
+```
+
+The demo creates a **new** directory with two structurally valid backups. The latest has only one order; the contract requires two. The receipt selects the previous backup (candidate 2) and the command exits **1**, so automation cannot mistake fallback recovery for a healthy newest backup. Reverse the candidate order to see exit **0**. Run with only the latest file to see exit **2**.
+
+The tool rehearses **all** supplied candidates one at a time and chooses the first that passes. It does not write to any candidate, infer order, or perform a production restore. The JSON receipt links each result to the contract digest and, when available, the backup digest. Use the [recovery runbook](docs/recovery-runbook.md) to set thresholds, capture a receipt, and act on the result.
+
+
 ## Rehearse a real backup
 
 1. Obtain a **closed, standalone, rollback-journal SQLite backup**, not a database currently used by an application. Use the app's supported backup/export feature; don't copy a live database or strip its WAL/journal files. Restore Rehearsal rejects visible SQLite sidecars and WAL-format headers.

@@ -149,20 +149,8 @@ def run(args, report):
             restored_db.close()
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("backup", type=Path, help="standalone SQLite backup file")
-    parser.add_argument("--min-rows", type=parse_assertion, action="append", default=[],
-                        metavar="TABLE=N", help="require a regular table and at least N rows; repeatable")
-    parser.add_argument("--max-mib", type=int, default=1024, help="maximum backup size (default 1024 MiB)")
-    parser.add_argument("--timeout", type=int, default=120, help="cooperative budget in seconds (default 120)")
-    parser.add_argument("--json", action="store_true", help="output JSON evidence")
-    args = parser.parse_args(argv)
-    if not 1 <= args.max_mib <= 1024**2 or not 1 <= args.timeout <= 86400:
-        parser.error("size and timeout limits must be positive and within documented bounds")
-    tables = [table for table, _ in args.min_rows]
-    if len(tables) > MAX_ASSERTIONS or len(set(tables)) != len(tables):
-        parser.error("specify at most 100 distinct table assertions")
+def rehearse(args):
+    """Run checks on one backup and return an evidence document and exit code."""
     result = {"report_version": 1, "sqlite_version": sqlite3.sqlite_version, "checks": []}
     start = time.monotonic()
     try:
@@ -184,6 +172,24 @@ def main(argv=None):
         code = 1
     result["elapsed_ms"] = round((time.monotonic() - start) * 1000)
     result["status"] = {0: "passed", 1: "failed", 2: "invalid_input"}[code]
+    return result, code
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("backup", type=Path, help="standalone SQLite backup file")
+    parser.add_argument("--min-rows", type=parse_assertion, action="append", default=[],
+                        metavar="TABLE=N", help="require a regular table and at least N rows; repeatable")
+    parser.add_argument("--max-mib", type=int, default=1024, help="maximum backup size (default 1024 MiB)")
+    parser.add_argument("--timeout", type=int, default=120, help="cooperative budget in seconds (default 120)")
+    parser.add_argument("--json", action="store_true", help="output JSON evidence")
+    args = parser.parse_args(argv)
+    if not 1 <= args.max_mib <= 1024**2 or not 1 <= args.timeout <= 86400:
+        parser.error("size and timeout limits must be positive and within documented bounds")
+    tables = [table for table, _ in args.min_rows]
+    if len(tables) > MAX_ASSERTIONS or len(set(tables)) != len(tables):
+        parser.error("specify at most 100 distinct table assertions")
+    result, code = rehearse(args)
     if args.json:
         print(json.dumps(result, ensure_ascii=True))
     else:
