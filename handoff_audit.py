@@ -172,8 +172,13 @@ def main(argv=None):
         if action == "verify":
             command.add_argument("--allow-extra", action="store_true")
             command.add_argument("--json", action="store_true", help="emit a machine-readable report")
+    import handoff_recovery
+
+    handoff_recovery.add_commands(actions)
     args = parser.parse_args(argv)
     try:
+        if args.action in {"plan", "stage"}:
+            return handoff_recovery.run(args)
         root = args.folder.absolute()
         manifest = args.manifest.absolute()
         if manifest.resolve().is_relative_to(root.resolve()):

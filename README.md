@@ -33,6 +33,29 @@ python handoff_audit.py verify "Copied Folder" "handoff.json" --json
 
 Exit codes: **0** match, **1** differences, **2** invalid input or audit error. For JSON output an audit error has an `error` field; an ordinary mismatch has `missing`, `changed`, and `extra` arrays.
 
+## Reconstruct a damaged delivery without overwriting it
+
+**Run a two-minute synthetic demo** (creates a new folder, and refuses to overwrite one):
+
+```sh
+python examples/recovery_demo.py handoff-demo
+```
+
+The example keeps a verified file from the delivery, replaces a changed file and retrieves a missing file from a backup, leaves an extra draft untouched in the original delivery, and verifies a new output folder.
+
+For a real handoff, use a manifest you already trust and a separate, known-good donor directory:
+
+```sh
+python handoff_audit.py plan "Damaged Delivery" "Backup" handoff.json recovery-plan.json
+# Open recovery-plan.json to review every expected file, source, and excluded extra.
+python handoff_audit.py stage "Damaged Delivery" "Backup" handoff.json recovery-plan.json "Recovered Delivery"
+python handoff_audit.py verify "Recovered Delivery" handoff.json
+```
+
+The plan gives each file one action: keep the matching delivery copy, get a matching donor file to repair a missing or changed entry, or mark it unavailable. No unavailable file is guessed. A plan can be saved for investigation even if incomplete (exit 1). Stage refuses incomplete, modified, or stale plans (exit 2), checks the approved hashes as each file is copied, and re-verifies the resulting folder before reporting success (exit 0, JSON receipt). Exact manifest paths are required; the tool does not search donors by content at other paths. Donor files outside the manifest are ignored. Delivery extras are recorded in the plan and left in the original folder, not included in the recovered delivery.
+
+The donor, delivery, and new output cannot overlap. The output must not already exist. The plan reports filenames, not contents, and should be treated as potentially private. It is a reproducible record, not a cryptographic signature or authentication. Unicode case collisions, reserved Windows names, non-portable target paths, symlinks, and junctions are rejected. Use stable folders you control: this tool is not an isolation boundary against concurrent filesystem modification by an untrusted process. During staging an incomplete-output marker lives beside the destination; if the tool fails or is interrupted, do not use the output even if there is no marker. No cleanup deletes your existing files. Run again with a different destination after resolving the error.
+
 ## What is and isn't checked
 
 - Checks regular file contents and exact case-sensitive relative paths, including hidden files. Reads files in chunks rather than loading each file into memory.
