@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import closing
 import hashlib
 from pathlib import Path
 import shutil
@@ -39,7 +40,7 @@ class ForgejoLfsTest(unittest.TestCase):
         self.git("-c", "commit.gpgsign=false", "commit", "-qm", "fixture")
         self.commit = self.git("rev-parse", "HEAD")
         self.git("clone", "-q", "--bare", str(self.tree), str(self.repo))
-        with sqlite3.connect(self.db) as cursor:
+        with closing(sqlite3.connect(self.db)) as cursor, cursor:
             cursor.executescript(
                 'CREATE TABLE "user"(id INTEGER, lower_name TEXT);'
                 'CREATE TABLE repository(id INTEGER, owner_id INTEGER, lower_name TEXT);'
@@ -87,7 +88,7 @@ class ForgejoLfsTest(unittest.TestCase):
 
     def test_registration_must_belong_to_repo(self):
         self.put(self.a)
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             db.execute("UPDATE lfs_meta_object SET repository_id=4")
         rows = self.check()
         self.assertIsNone(rows["recommended_storage"])
@@ -96,7 +97,7 @@ class ForgejoLfsTest(unittest.TestCase):
 
     def test_conflicting_or_duplicate_registration_is_not_verified(self):
         self.put(self.a)
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             db.execute("INSERT INTO lfs_meta_object VALUES (3,?,?);", (self.oid,len(self.raw)))
         self.assertEqual(self.check()["snapshots"][0]["registration"], "registration_mismatch")
 
