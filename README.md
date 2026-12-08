@@ -42,6 +42,8 @@ Use copies or already-mounted, read-only backup snapshots. Pass both lists in ch
 
 Each media directory is the backup of the storage root that has the library and/or upload directory under it. The tool evaluates all combinations; it prefers the newest database with fully verified references, then the newest compatible media. It prints results only. Private JSON adds missing and mismatched asset IDs and identifies absent or changed originals when recommending an older database. Exit codes: 0 has a compatible pair for the supported references, 2 unusable input, 3 no compatible pair. The report can contain private asset IDs. No SQL is executed by the product and it does not restore or overwrite anything.
 
+For Restic backups, see the [Immich + Restic recovery preflight](examples/restic-immich-preflight/README.md) for a tested way to extract and compare media before restoring.
+
 ## When the only good copies are in different snapshots
 
 Add `--plan-mixed --format json` to emit a separate, read-only recovery manifest for the newest database. It identifies which input snapshot has the expected bytes at each path and explicitly lists any original that could not be recovered. The planner does not copy files or activate a restore. A complete mixed plan also exits 0. The `preferred_recovery` field favors a complete pair for the newest database, then a complete mixed plan, then the older-database fallback when allowed. The original `recommendation` field still represents only the best single pair.
