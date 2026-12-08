@@ -1,0 +1,4 @@
+{
+  "version": 1,
+  "min_rows": {"customers": 1, "orders": 2}
+}
