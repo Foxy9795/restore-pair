@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 — release candidate
+
+- Ship an isolated synthetic example as `restore-pair demo`; it needs no source
+  checkout, running application, or user backups.
+- Report the installed package version with `restore-pair --version`.
+- Document how to retry a suspect extraction before accepting an older
+  database. Test the incomplete copy and clean retry through the installed CLI.
+
 ## 0.1.0 — public preview
 
 - Provide one installable command for Immich scans, Paperless scans, and

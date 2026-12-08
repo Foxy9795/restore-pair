@@ -20,3 +20,15 @@ jobs:
       - run: python -m pip install .
       - run: restore-pair --help
       - run: python -B -m unittest discover -v
+      - name: Verify wheel in a fresh environment
+        shell: bash
+        run: |
+          python -m pip wheel --no-deps --wheel-dir release-dist .
+          python -m venv release-env
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            release_python=./release-env/Scripts/python.exe
+          else
+            release_python=./release-env/bin/python
+          fi
+          "$release_python" -m pip install --no-index --no-deps release-dist/restore_pair-0.2.0-py3-none-any.whl
+          "$release_python" -B verify_installed_release.py --expected-version 0.2.0

@@ -16,7 +16,7 @@ Each tool keeps its own interface and setup. Start in its README; it does not ne
 Python 3.11+, no runtime dependencies. From the checkout:
 
     python -m pip install .
-    restore-pair --help
+    restore-pair demo
 
 Run without installing using `python -m restore_pair_cli` instead of `restore-pair`.
 The default report shows the full verification matrix, recommendation and
@@ -27,9 +27,9 @@ describes the decision process, exit codes and safety limitations.
 
 ## Try it without touching your files
 
-Python 3.11 or later, no dependencies:
+After installing, `restore-pair demo` shows the summary using only synthetic backups in a temporary directory. A checkout is not required. To run without installing:
 
-    python demo.py
+    python -m restore_pair_cli demo
     python -B -m unittest -v
 
 The demo passes actual gzip-compressed COPY-format fixtures and file trees through the CLI. The newest pair verifies one of three original files; database 3 plus media snapshot 2 verifies all three. Labels are 1-based indexes in the order supplied to the tool.
@@ -41,6 +41,8 @@ Use copies or already-mounted, read-only backup snapshots. Pass both lists in ch
     restore-pair immich --db early.sql.gz --db current.sql.gz --media ./early-copy --media ./current-copy
 
 Each media directory is the backup of the storage root that has the library and/or upload directory under it. The tool evaluates all combinations; it prefers the newest database with fully verified references, then the newest compatible media. It prints results only. Private JSON adds missing and mismatched asset IDs and identifies absent or changed originals when recommending an older database. Exit codes: 0 has a compatible pair for the supported references, 2 unusable input, 3 no compatible pair. The report can contain private asset IDs. No SQL is executed by the product and it does not restore or overwrite anything.
+
+If the newest media copy may be incomplete, [retry it into new scratch storage before downgrading the database](docs/operators.md#retry-a-suspect-copy-before-selecting-an-older-database).
 
 ## When the only good copies are in different snapshots
 

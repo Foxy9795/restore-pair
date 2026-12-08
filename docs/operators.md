@@ -18,6 +18,35 @@
    deployment. Validate records and downloaded bytes yourself. Do not replace
    a live installation based solely on a Restore Pair report.
 
+## Retry a suspect copy before selecting an older database
+
+If the newest pair reads as missing or mismatched, first determine whether the
+backup itself or your local extraction or transfer is incomplete. Equal byte
+counts alone do not verify a file's content. Do not modify the suspect copy or
+the original backup.
+
+1. Run a strict check that cannot silently fall back to an older database:
+
+       restore-pair immich --db early.sql.gz --db current.sql.gz --media ./early-copy --media ./suspect-copy --plan-mixed --require-newest
+
+2. If the newest data is still unverified and the source backup is accessible,
+   retry fetching or extracting the **same** newest backup into a new scratch
+   directory. Do not overwrite the first copy; check free disk space and
+   wait for the extraction to finish. Rerun the same command, replacing
+   `./suspect-copy` with the fresh copy. Keep the database inputs and oldest-first
+   order the same so the comparison is meaningful.
+3. If the retry works, verify the selected pair using the application's native
+   restore in a separate deployment. If it does not work, compare other
+   snapshots, review any mixed plan, and consider older data only after
+   recording what may be lost. Keep strict mode enabled until you explicitly
+   accept a downgrade.
+
+The controlled Immich test uses a same-length bad copy: strict mode exits 3
+with 1 of 2 originals verified; a clean retry of the same newest backup exits 0
+with 2 of 2. This is a test fixture, not evidence that a real missing backup can
+always be repaired. Paperless users can use the same comparison with the
+`paperless` adapter, without `--plan-mixed`.
+
 ## Exit codes
 
 * **0**: the chosen pairing verified all files in scope, or an explicitly

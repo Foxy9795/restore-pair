@@ -1,18 +1,24 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "restore-pair"
-version = "0.1.0"
+version = "0.2.0"
 description = "Compare existing Immich or Paperless database and media backups before restoring"
 readme = "README.md"
 requires-python = ">=3.11"
-license = {file = "LICENSE"}
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/Foxy9795/restore-pair"
+Repository = "https://github.com/Foxy9795/restore-pair"
+Issues = "https://github.com/Foxy9795/restore-pair/issues"
 
 [project.scripts]
 restore-pair = "restore_pair_cli:main"
 
 [tool.setuptools]
-py-modules = ["restore_pair_cli", "restore_pair", "paperless_probe", "stage_recovery"]
+py-modules = ["restore_pair_cli", "restore_pair", "paperless_probe", "stage_recovery", "restore_pair_demo"]
