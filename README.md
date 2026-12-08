@@ -2,6 +2,15 @@
 
 Find a consistent combination of database and media snapshots **before** you overwrite a running application. Restore Pair supports Immich plain PostgreSQL dumps and Paperless-ngx standalone SQLite copies, alongside unpacked, stationary media snapshots. The reported gap is documented in [Immich's backup guide](https://docs.immich.app/administration/backup-and-restore/). Immich can recommend a coordinated backup workflow and identify broken assets; this prototype instead ranks combinations of **already-existing** backups.
 
+## Related tools maintained here
+
+Each tool keeps its own interface and setup. Start in its README; it does not need the other tools installed. File issues in this repository and include the tool name.
+
+| Tool | What it does |
+| --- | --- |
+| [restore-rehearsal](tools/restore-rehearsal/README.md) | Rehearse SQLite backup restores and check the result. |
+| [handoff-audit](tools/handoff-audit/README.md) | Verify recovered or copied folders against SHA-256 manifests. |
+
 ## Install or run from a checkout
 
 Python 3.11+, no runtime dependencies. From the checkout:
