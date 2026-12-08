@@ -1,0 +1,100 @@
+"""Plan a read-only recovery of supported application backup copies."""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import sqlite3
+import sys
+
+from paperless_probe import choose
+from restore_pair import run
+from stage_recovery import stage
+
+
+def summarize(result, adapter):
+    """Render an operator/shareable summary without file names, IDs, or paths."""
+    total_key = "asset_count" if adapter == "immich" else "total"
+    newest, selected = result["newest_pair"], result["recommendation"]
+    lines = [
+        f"Restore Pair | {adapter}",
+        "Backup indexes refer to the supplied oldest-first input order.",
+        "",
+        "Database  Media  Verified  Status",
+    ]
+    for row in result["pairs"]:
+        label = "compatible" if row["verified"] == row[total_key] else "incomplete"
+        lines.append(f"{row['db']:>8}  {row['media']:>5}  {row['verified']:>4}/{row[total_key]:<4} {label}")
+    lines += ["", f"Newest pair: {newest['verified']}/{newest[total_key]} verified."]
+    if selected:
+        lines.append(f"Recommended pair: database {selected['db']}, media {selected['media']} "
+                     f"({selected['verified']}/{selected[total_key]} verified).")
+        if selected["db"] != newest["db"]:
+            absent = selected.get("newest_database_ids_absent", selected.get("newer_ids_absent", []))
+            changed = selected.get("newest_ids_with_different_original", [])
+            archive = selected.get("newest_ids_with_different_archive", [])
+            moved = selected.get("newest_ids_with_different_path", [])
+            unknown = selected.get("newest_ids_with_unverifiable_comparison", [])
+            lines.append("WARNING: Older database selected. Newer application metadata can be lost.")
+            lines.append(f"Newer IDs absent: {len(absent)}; changed original checksums: {len(changed)}; "
+                         f"changed archive checksums: {len(archive)}; changed paths: {len(moved)}; "
+                         f"uncertain comparisons: {len(unknown)}.")
+    else:
+        lines.append("No compatible single pair found.")
+    if (plan := result.get("newest_db_mixed_plan")) is not None:
+        lines.append(f"Newest Immich database, combined snapshots: {plan['verified']}/{newest[total_key]} verified.")
+        if plan["complete"]:
+            lines.append("Use private JSON output to stage verified originals into a new directory.")
+    if (plan := result.get("newest_database_content_plan")) is not None:
+        lines.append(f"Newest Paperless database, content search: {plan['documents_fully_verified']}/"
+                     f"{plan['documents']} verified (advisory only).")
+    lines += ["", "Scope: referenced file bytes only. Rehearse the application restore separately."]
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="restore-pair", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for adapter in ("immich", "paperless"):
+        scan = commands.add_parser(adapter, help=f"compare {adapter} backups without writing to them")
+        scan.add_argument("--db", type=Path, action="append", required=True, help="database backup, oldest first")
+        scan.add_argument("--media", type=Path, action="append", required=True, help="media directory, oldest first")
+        scan.add_argument("--format", choices=("summary", "json"), default="summary",
+                          help="JSON includes private paths/IDs; summary does not")
+        scan.add_argument("--require-newest", action="store_true",
+                          help="exit 3 unless the newest database has a valid recovery")
+        if adapter == "immich":
+            scan.add_argument("--plan-mixed", action="store_true", help="plan newest DB recovery using multiple media copies")
+        else:
+            scan.add_argument("--plan-relocated", action="store_true", help="look for renamed original/archive contents")
+    stager = commands.add_parser("stage-immich", help="copy verified originals to a new scratch folder only")
+    stager.add_argument("--plan", type=Path, required=True, help="private JSON emitted by immich --plan-mixed --format json")
+    stager.add_argument("--db", type=Path, required=True, help="the newest database used to create the plan")
+    stager.add_argument("--media", type=Path, action="append", required=True, help="same media directories in the original order")
+    stager.add_argument("--destination", type=Path, required=True, help="new scratch folder; must not exist")
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "stage-immich":
+            manifest = json.loads(args.plan.read_text(encoding="utf-8"))
+            print(json.dumps(stage(manifest, args.media, args.destination, args.db), indent=2))
+            return 0
+        if args.command == "immich":
+            output = run(args.db, args.media, include_mixed=args.plan_mixed)
+        else:
+            output = choose(args.db, args.media, plan_relocated=args.plan_relocated)
+    except (OSError, ValueError, EOFError, sqlite3.Error, TypeError, AttributeError, KeyError) as exc:
+        if getattr(args, "format", "") == "summary":
+            print("Could not check the backups. Verify that inputs are supported and readable; "
+                  "use --format json locally for private diagnostic detail.", file=sys.stderr)
+        else:
+            print(f"Restore Pair could not finish: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(output, indent=2) if args.format == "json" else summarize(output, args.command))
+    pick = output["recommendation"]
+    mixed = output.get("newest_db_mixed_plan", {}).get("complete", False)
+    usable = mixed or (pick and (not args.require_newest or pick["db"] == len(args.db)))
+    return 0 if usable else 3
+
+
+if __name__ == "__main__":
+    sys.exit(main())

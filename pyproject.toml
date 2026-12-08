@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "restore-pair"
+version = "0.1.0"
+description = "Compare existing Immich or Paperless database and media backups before restoring"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {file = "LICENSE"}
+dependencies = []
+
+[project.scripts]
+restore-pair = "restore_pair_cli:main"
+
+[tool.setuptools]
+py-modules = ["restore_pair_cli", "restore_pair", "paperless_probe", "stage_recovery"]

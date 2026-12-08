@@ -1,0 +1,42 @@
+{
+  "app": "Immich v3.4.2 (official release image)",
+  "source_originals_verified": 3,
+  "app_generated_database_backups": 3,
+  "media_snapshots": 3,
+  "pairings_evaluated": 9,
+  "newest_database_newest_media": [
+    {
+      "http": 200,
+      "original_match": true
+    },
+    {
+      "http": 200,
+      "original_match": false
+    },
+    {
+      "http": 404,
+      "original_match": false
+    }
+  ],
+  "selected_pair": {
+    "db": 3,
+    "media": 2,
+    "files": [
+      {
+        "http": 200,
+        "original_match": true
+      },
+      {
+        "http": 200,
+        "original_match": true
+      },
+      {
+        "http": 200,
+        "original_match": true
+      }
+    ]
+  },
+  "backups_unchanged": true,
+  "data": "synthetic PNGs; media faults injected after copying",
+  "comparand": "select newest database and newest media; same official fresh restore flow for both"
+}

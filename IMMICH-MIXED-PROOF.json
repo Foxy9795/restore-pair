@@ -1,0 +1,11 @@
+{
+  "references": "native Immich-generated dump and Immich-uploaded PNGs",
+  "individual_snapshots_verified": [
+    2,
+    1
+  ],
+  "mixed_verified": 3,
+  "pair_was_not_available": true,
+  "prototype_wrote_no_files": true,
+  "test_harness_staged_all_originals_with_matching_hashes": true
+}

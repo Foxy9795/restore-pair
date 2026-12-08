@@ -1,0 +1,38 @@
+{
+  "app": "Paperless-ngx v3.5.1",
+  "official_image_digest": "sha256:f477d12a1ff8740d9a32bccc50814cd7740bf00d5e2694c294ae0334bb956539",
+  "real_django_ingest_count": 3,
+  "native_sqlite_backups": 3,
+  "media_snapshots": 3,
+  "pairs": 9,
+  "baseline_django_view_of_files": [
+    {
+      "is_file": true,
+      "original_sha256_match": true
+    },
+    {
+      "is_file": false,
+      "original_sha256_match": false
+    },
+    {
+      "is_file": true,
+      "original_sha256_match": false
+    }
+  ],
+  "selected_django_view_of_files": [
+    {
+      "is_file": true,
+      "original_sha256_match": true
+    },
+    {
+      "is_file": true,
+      "original_sha256_match": true
+    },
+    {
+      "is_file": true,
+      "original_sha256_match": true
+    }
+  ],
+  "inputs_unchanged": true,
+  "scope": "actual Django application and built-in sanity checker via management CLI; synthetic plaintext documents; no UI or full deployment"
+}

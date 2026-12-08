@@ -1,0 +1,7 @@
+{
+  "input_db": "official Paperless app ingested and created these records",
+  "fixture": "copied media with one renamed actual ingested file",
+  "exact_paths_verified": 2,
+  "with_relocated_sha256_lookup": 3,
+  "suggestion_is_read_only": true
+}
