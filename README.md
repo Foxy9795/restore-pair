@@ -44,6 +44,8 @@ Each media directory is the backup of the storage root that has the library and/
 
 For Restic backups, see the [Immich + Restic recovery preflight](examples/restic-immich-preflight/README.md) for a tested way to extract and compare media before restoring.
 
+If the database dump and media are co-stored at the Docker Compose NAS paths, use the [single-snapshot NAS example](examples/docker-compose-nas/README.md).
+
 ## When the only good copies are in different snapshots
 
 Add `--plan-mixed --format json` to emit a separate, read-only recovery manifest for the newest database. It identifies which input snapshot has the expected bytes at each path and explicitly lists any original that could not be recovered. The planner does not copy files or activate a restore. A complete mixed plan also exits 0. The `preferred_recovery` field favors a complete pair for the newest database, then a complete mixed plan, then the older-database fallback when allowed. The original `recommendation` field still represents only the best single pair.
