@@ -126,8 +126,9 @@ class TestRecovery(unittest.TestCase):
         m=self.media(1,{"library/a":b"foo"})
         self.assertEqual(self.cli([p],[m]).returncode,2)
     def test_plain_file_and_copy_escape(self):
-        p=make_dump(self.root/"a.sql",[(1,"library/tab\\tname",b"foo","sha1")])
-        m=self.media(1,{"library/tab\tname":b"foo"})
+        self.assertEqual(rp.uncopy(b"tab\\tname"), "tab\tname")
+        p=make_dump(self.root/"a.sql",[(1,"library/portable\\055name",b"foo","sha1")])
+        m=self.media(1,{"library/portable-name":b"foo"})
         self.assertEqual(self.cli([p],[m]).returncode,0)
     def test_snapshot_order_is_explicit(self):
         p=self.dump(1,[(1,"library/a",b"foo","sha1")])
