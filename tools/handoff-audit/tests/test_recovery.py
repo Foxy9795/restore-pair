@@ -97,6 +97,22 @@ class RecoveryTests(unittest.TestCase):
                 self.make_plan(2)
                 self.assertFalse(self.plan.exists())
 
+    def test_plan_rejects_unicode_equivalent_file_and_directory_paths(self):
+        data = json.loads(self.manifest.read_text(encoding="utf-8"))
+        one = next(iter(data["files"].values()))
+        pairs = (("caf\u00e9.txt", "cafe\u0301.txt"),
+                 ("caf\u00e9/one.txt", "cafe\u0301/two.txt"),
+                 ("CAF\u00c9.txt", "cafe\u0301.TXT"))
+        for index, names in enumerate(pairs):
+            with self.subTest(names=names):
+                self.plan = self.root / f"unicode-plan-{index}.json"
+                self.manifest.write_text(json.dumps({**data, "files": dict.fromkeys(names, one)}),
+                                         encoding="utf-8")
+                rejected = self.make_plan(2)
+                self.assertIn("collision", rejected.stderr)
+                self.assertFalse(self.plan.exists())
+                self.assertFalse(self.output.exists())
+
     def test_rejects_linked_output_parent(self):
         self.make_plan()
         link = self.root / "link"

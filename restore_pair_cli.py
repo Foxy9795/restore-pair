@@ -12,6 +12,18 @@ from restore_pair import run
 from stage_recovery import stage
 
 
+def preferred_recovery(result, require_newest=False):
+    """Do not promote an older database if a complete newest-DB plan exists."""
+    newest, selected = result["newest_pair"], result["recommendation"]
+    if selected and selected["db"] == newest["db"]:
+        return {"kind": "single_pair", "db": selected["db"], "media": selected["media"]}
+    if result.get("newest_db_mixed_plan", {}).get("complete", False):
+        return {"kind": "stage_newest", "db": newest["db"]}
+    if selected and not require_newest:
+        return {"kind": "older_database", "db": selected["db"], "media": selected["media"]}
+    return {"kind": "none"}
+
+
 def summarize(result, adapter):
     """Render an operator/shareable summary without file names, IDs, or paths."""
     total_key = "asset_count" if adapter == "immich" else "total"
@@ -26,8 +38,14 @@ def summarize(result, adapter):
         label = "compatible" if row["verified"] == row[total_key] else "incomplete"
         lines.append(f"{row['db']:>8}  {row['media']:>5}  {row['verified']:>4}/{row[total_key]:<4} {label}")
     lines += ["", f"Newest pair: {newest['verified']}/{newest[total_key]} verified."]
+    preferred = result["preferred_recovery"]["kind"]
+    if preferred == "stage_newest":
+        lines.append("Preferred recovery: keep the newest database and stage originals from multiple media copies.")
+    elif preferred == "none" and selected:
+        lines.append("No allowed recovery under --require-newest.")
     if selected:
-        lines.append(f"Recommended pair: database {selected['db']}, media {selected['media']} "
+        label = "Recommended pair" if preferred in ("single_pair", "older_database") else "Older database fallback (not preferred)"
+        lines.append(f"{label}: database {selected['db']}, media {selected['media']} "
                      f"({selected['verified']}/{selected[total_key]} verified).")
         if selected["db"] != newest["db"]:
             absent = selected.get("newest_database_ids_absent", selected.get("newer_ids_absent", []))
@@ -35,7 +53,7 @@ def summarize(result, adapter):
             archive = selected.get("newest_ids_with_different_archive", [])
             moved = selected.get("newest_ids_with_different_path", [])
             unknown = selected.get("newest_ids_with_unverifiable_comparison", [])
-            lines.append("WARNING: Older database selected. Newer application metadata can be lost.")
+            lines.append("WARNING: Using an older database can lose newer application metadata.")
             lines.append(f"Newer IDs absent: {len(absent)}; changed original checksums: {len(changed)}; "
                          f"changed archive checksums: {len(archive)}; changed paths: {len(moved)}; "
                          f"uncertain comparisons: {len(unknown)}.")
@@ -43,7 +61,7 @@ def summarize(result, adapter):
         lines.append("No compatible single pair found.")
     if (plan := result.get("newest_db_mixed_plan")) is not None:
         lines.append(f"Newest Immich database, combined snapshots: {plan['verified']}/{newest[total_key]} verified.")
-        if plan["complete"]:
+        if plan["complete"] and preferred == "stage_newest":
             lines.append("Use private JSON output to stage verified originals into a new directory.")
     if (plan := result.get("newest_database_content_plan")) is not None:
         lines.append(f"Newest Paperless database, content search: {plan['documents_fully_verified']}/"
@@ -89,11 +107,9 @@ def main(argv=None):
         else:
             print(f"Restore Pair could not finish: {exc}", file=sys.stderr)
         return 2
+    output["preferred_recovery"] = preferred_recovery(output, args.require_newest)
     print(json.dumps(output, indent=2) if args.format == "json" else summarize(output, args.command))
-    pick = output["recommendation"]
-    mixed = output.get("newest_db_mixed_plan", {}).get("complete", False)
-    usable = mixed or (pick and (not args.require_newest or pick["db"] == len(args.db)))
-    return 0 if usable else 3
+    return 0 if output["preferred_recovery"]["kind"] != "none" else 3
 
 
 if __name__ == "__main__":

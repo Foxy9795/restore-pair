@@ -44,7 +44,7 @@ Each media directory is the backup of the storage root that has the library and/
 
 ## When the only good copies are in different snapshots
 
-Add `--plan-mixed --format json` to emit a separate, read-only recovery manifest for the newest database. It identifies which input snapshot has the expected bytes at each path and explicitly lists any original that could not be recovered. The planner does not copy files or activate a restore. A complete mixed plan also exits 0; check the `recommendation` and `newest_db_mixed_plan` fields separately.
+Add `--plan-mixed --format json` to emit a separate, read-only recovery manifest for the newest database. It identifies which input snapshot has the expected bytes at each path and explicitly lists any original that could not be recovered. The planner does not copy files or activate a restore. A complete mixed plan also exits 0. The `preferred_recovery` field favors a complete pair for the newest database, then a complete mixed plan, then the older-database fallback when allowed. The original `recommendation` field still represents only the best single pair.
 
 Optionally stage the original files in a **new** scratch directory. The staging command checks the manifest against the dump again, checks each copied file's content, and creates COMPLETE.json only after all originals verify. An existing directory is refused. It does not copy the database, application metadata, or generated folders into place, and it is not a ready-to-run restoration.
 

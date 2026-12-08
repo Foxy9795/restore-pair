@@ -6,6 +6,7 @@ import ntpath
 import os
 from pathlib import Path
 import stat
+import unicodedata
 
 from handoff_audit import (AuditError, BLOCK, is_link, load_manifest, reject_duplicates,
                            safe_path, scan, signature)
@@ -47,11 +48,12 @@ def validate_names(expected):
                 raise AuditError(f"not a portable file path: {file!r}")
         for i in range(1, len(parts) + 1):
             exact = "/".join(parts[:i])
-            casefolded = exact.casefold()
+            # Conservatively reserve canonically equivalent names on portable targets.
+            portable = unicodedata.normalize("NFC", unicodedata.normalize("NFC", exact).casefold())
             is_file = i == len(parts)
-            previous = seen.setdefault(casefolded, (exact, is_file))
+            previous = seen.setdefault(portable, (exact, is_file))
             if previous != (exact, is_file):
-                raise AuditError(f"case collision or file/directory conflict: {file!r}")
+                raise AuditError(f"case or Unicode normalization collision, or file/directory conflict: {file!r}")
 
 
 def generate(expected, copy_files, donor_files):

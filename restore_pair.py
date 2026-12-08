@@ -8,6 +8,7 @@ import re
 import stat
 import sys
 import unicodedata
+import zlib
 from itertools import product
 from pathlib import Path, PurePosixPath
 
@@ -45,7 +46,10 @@ def read_dump(path):
     rows={}; columns=None; seen=False; closed=False; footer=False; skip_copy=False
     with opener(path,"rb") as stream:
         while True:
-            raw=stream.readline(4*1024*1024+1)
+            try:
+                raw=stream.readline(4*1024*1024+1)
+            except zlib.error as exc:
+                raise ValueError("invalid gzip data in database backup") from exc
             if not raw: break
             if len(raw)>4*1024*1024: raise ValueError("dump line exceeds 4 MiB")
             raw=raw.rstrip(b"\r\n")

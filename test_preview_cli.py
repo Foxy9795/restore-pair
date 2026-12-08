@@ -75,11 +75,60 @@ class PreviewCLI(unittest.TestCase):
         repeated = self.cli("stage-immich", [db], [first, last], "--plan", str(plan), "--destination", str(dest))
         self.assertEqual(repeated.returncode, 2, repeated.stderr)
 
+    def test_complete_split_beats_older_database_fallback(self):
+        a, b = "library/old.jpg", "upload/new.jpg"
+        old = make_dump(self.root/"older.sql.gz", [(1, a, b"old", "sha1")])
+        new = make_dump(self.root/"latest.sql.gz", [(1, a, b"old", "sha1"), (2, b, b"new", "sha1")])
+        first = self.snapshot("first", {a: b"old"})
+        last = self.snapshot("last", {b: b"new"})
+        summary = self.cli("immich", [old, new], [first, last], "--plan-mixed")
+        self.assertEqual(summary.returncode, 0, summary.stderr)
+        self.assertIn("Preferred recovery: keep the newest database", summary.stdout)
+        self.assertIn("Older database fallback (not preferred)", summary.stdout)
+        self.assertNotIn("Recommended pair:", summary.stdout)
+        detailed = self.cli("immich", [old, new], [first, last], "--plan-mixed", "--require-newest", "--format", "json")
+        self.assertEqual(detailed.returncode, 0, detailed.stderr)
+        result = json.loads(detailed.stdout)
+        self.assertEqual(result["preferred_recovery"], {"kind": "stage_newest", "db": 2})
+        self.assertEqual(result["recommendation"]["db"], 1)
+        strict = self.cli("immich", [old, new], [first, last], "--require-newest")
+        self.assertEqual(strict.returncode, 3)
+        self.assertIn("No allowed recovery under --require-newest.", strict.stdout)
+        self.assertNotIn("Recommended pair:", strict.stdout)
+
     def test_invalid_input_details_are_private_in_summary_mode(self):
         failed = self.cli("immich", [self.root/"private-database.sql"], [self.root])
         self.assertEqual(failed.returncode, 2)
         self.assertNotIn("private-database", failed.stderr)
         self.assertFalse(failed.stdout)
+
+    def test_corrupt_gzip_has_private_actionable_error_without_traceback(self):
+        db = self.root / "private-database.sql.gz"
+        # Valid gzip header followed by an invalid DEFLATE block.
+        db.write_bytes(bytes.fromhex("1f8b0800000000000000070000000000000000"))
+        media = self.root / "private-media"
+        media.mkdir()
+        for options in ((), ("--format", "json")):
+            with self.subTest(options=options):
+                result = self.cli("immich", [db], [media], *options)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertNotIn(str(self.root), result.stderr)
+                if options:
+                    self.assertIn("invalid gzip data in database backup", result.stderr)
+
+        plan = self.root / "plan.json"
+        safe_db = make_dump(self.root / "good.sql", [(1, "library/A", b"A", "sha1")])
+        media = self.snapshot("good-media", {"library/A": b"A"})
+        checked = self.cli("immich", [safe_db], [media], "--plan-mixed", "--format", "json")
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        plan.write_text(checked.stdout, encoding="utf-8")
+        dest = self.root / "staged"
+        staged = self.cli("stage-immich", [db], [media], "--plan", str(plan), "--destination", str(dest))
+        self.assertEqual(staged.returncode, 2, staged.stderr)
+        self.assertNotIn("Traceback", staged.stderr)
+        self.assertFalse(dest.exists())
 
     def test_paperless_fallback_discloses_same_id_new_original_and_archive(self):
         def digest(data):
