@@ -81,3 +81,23 @@ A separate Immich test recovered all three originals using two incomplete media
 snapshots. See [the pilot results](TEST-RESULTS.md) for app versions, exact
 outputs, tested cases, and what was not verified. No independent production
 incident or other application/version is claimed.
+
+
+## Experimental Forgejo Git LFS check
+
+Inspect one pinned file in trusted, stationary local backup copies before a
+restore rehearsal. The inputs are a standalone Forgejo SQLite database, a
+local bare Git repository named `owner/repo.git`, a full SHA-1 commit, and
+local Forgejo LFS storage roots. List storage copies from oldest to newest.
+
+```sh
+restore-pair forgejo-lfs --db ./app.db --repo ./repos/owner/repo.git \
+  --commit FULL_COMMIT --member path/to/file.bin --lfs ./older --lfs ./newer
+```
+
+The check compares the Git LFS pointer, repository-scoped database
+registration, object size, and SHA-256. Exit 0 means one or more supplied
+LFS copies match this file; exit 3 means none matched; exit 2 means input
+was unsupported or could not be checked. No full-instance, remote object
+store, live database, Git SHA-256, or noncanonical pointer support. JSON
+errors may contain local paths; do not share unreviewed output.

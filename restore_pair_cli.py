@@ -8,6 +8,7 @@ from pathlib import Path
 import sqlite3
 import sys
 
+from forgejo_lfs import check_lfs, summarize_lfs
 from paperless_probe import choose
 from restore_pair import run
 from restore_pair_demo import scenario
@@ -94,6 +95,13 @@ def main(argv=None):
             scan.add_argument("--plan-relocated", action="store_true", help="look for renamed original/archive contents")
     demo = commands.add_parser("demo", help="try a synthetic recovery without your own files")
     demo.add_argument("--format", choices=("summary", "json"), default="summary")
+    forgejo = commands.add_parser("forgejo-lfs", help="check one pinned Forgejo LFS file without restoring")
+    forgejo.add_argument("--db", type=Path, required=True, help="standalone SQLite backup")
+    forgejo.add_argument("--repo", type=Path, required=True, help="bare OWNER/REPO.git directory from a backup")
+    forgejo.add_argument("--lfs", type=Path, action="append", required=True, help="local LFS storage root, oldest first")
+    forgejo.add_argument("--commit", required=True, help="full pinned SHA-1 commit from an independent record")
+    forgejo.add_argument("--member", required=True, help="path of a regular LFS-pointer file in the commit")
+    forgejo.add_argument("--format", choices=("summary", "json"), default="summary")
     stager = commands.add_parser("stage-immich", help="copy verified originals to a new scratch folder only")
     stager.add_argument("--plan", type=Path, required=True, help="private JSON emitted by immich --plan-mixed --format json")
     stager.add_argument("--db", type=Path, required=True, help="the newest database used to create the plan")
@@ -110,6 +118,10 @@ def main(argv=None):
                 print("Synthetic demo only. No application files were used.\n")
                 print(summarize(output, "immich"))
             return 0 if output["preferred_recovery"]["kind"] == "single_pair" else 3
+        if args.command == "forgejo-lfs":
+            output = check_lfs(args.db, args.repo, args.lfs, args.commit, args.member)
+            print(json.dumps(output, indent=2) if args.format == "json" else summarize_lfs(output))
+            return 0 if output["recommended_storage"] is not None else 3
         if args.command == "stage-immich":
             manifest = json.loads(args.plan.read_text(encoding="utf-8"))
             print(json.dumps(stage(manifest, args.media, args.destination, args.db), indent=2))

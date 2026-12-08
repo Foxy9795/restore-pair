@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0rc1 — experimental Forgejo LFS preview
+
+- Add a read-only check for one pinned Forgejo Git LFS member across local
+  SQLite, bare Git, and LFS copies. Recommendations apply only to that file.
+
 ## 0.2.0 — release candidate
 
 - Ship an isolated synthetic example as `restore-pair demo`; it needs no source
