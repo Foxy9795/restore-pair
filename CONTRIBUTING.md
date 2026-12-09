@@ -21,3 +21,65 @@ If you already have disposable Arkive and Immich copies, the [read-only pilot](h
 - For a false positive, prefer a regression test alongside the fix. Report the command and exit code, the Restore Pair commit or release, your app and backup-tool versions, and what you didn't test.
 
 The [operator runbook](docs/operators.md) explains supported inputs and exit codes. Keep results narrow: file verification, app startup, and a successful recovery are separate checks.
+
+## Add evidence for a PostgreSQL dump producer version
+
+Use an **unmodified plain standalone `pg_dump`** from a disposable fixture
+with at least one known managed original and its matching media copy. Never
+use an operator's actual backup. The unit tests use deliberately small derived
+SQL; a native producer sample answers a different question. Record the full
+`pg_dump --version`, server version, producer options and OS when creating the
+sample, not just the major version. Keep the fixtures and logs local.
+
+From this checkout, set `RP_PLAIN_DUMP` and `RP_MEDIA_COPY` to those local inputs.
+The following replays the candidate CLI without executing SQL or touching a
+server. It accepts only a small, raw standalone fixture (at most 1 MiB):
+
+```sh
+python -B - <<'PY'
+import gzip
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+dump = Path(os.environ["RP_PLAIN_DUMP"]).absolute()
+media = Path(os.environ["RP_MEDIA_COPY"]).absolute()
+if dump.suffix != ".sql":
+    raise SystemExit("Use a small raw standalone .sql fixture")
+with dump.open("rb") as handle:
+    original = handle.read(1024 * 1024 + 1)
+marker = b"-- PostgreSQL database dump complete"
+end = original.rfind(b"\n" + marker)
+if not original or len(original) > 1024 * 1024 or end < 0:
+    raise SystemExit("Expected a small native standalone fixture")
+with tempfile.TemporaryDirectory(prefix="restore-pair-producer-") as work:
+    copies = Path(work)
+    full = copies / "full.sql.gz"
+    cut = copies / "marker-only.sql"
+    full.write_bytes(gzip.compress(original, mtime=0))
+    cut.write_bytes(original[:end + 1 + len(marker)])
+    for name, source, strict, expected in (
+        ("raw", dump, True, 0), ("gzip copy", full, True, 0),
+        ("marker-only legacy", cut, False, 0), ("marker-only strict", cut, True, 2),
+    ):
+        args = [sys.executable, "-B", "-m", "restore_pair_cli", "immich",
+                "--db", str(source), "--media", str(media), "--format", "json"]
+        if strict:
+            args.append("--strict-standalone-dump")
+        result = subprocess.run(args, capture_output=True, timeout=30)
+        print(f"{name}: exit {result.returncode} (expected {expected})")
+        if result.returncode != expected or (
+            strict and expected == 2 and b"standalone pg_dump trailer" not in result.stderr
+        ):
+            raise SystemExit("Unexpected result; inspect diagnostics privately")
+with dump.open("rb") as handle:
+    if handle.read(1024 * 1024 + 1) != original:
+        raise SystemExit("Input dump changed during the check")
+PY
+```
+
+Share only the producer and tool versions, exact commit, and the four exit
+codes. The strict rejection tests the standalone trailer, not SQL restorability,
+cluster dumps, or compatibility with other PostgreSQL versions.
