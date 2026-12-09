@@ -2,6 +2,11 @@
 
 Find a consistent combination of database and media snapshots **before** you overwrite a running application. Restore Pair supports Immich plain PostgreSQL dumps and Paperless-ngx standalone SQLite copies, alongside unpacked, stationary media snapshots. The reported gap is documented in [Immich's backup guide](https://docs.immich.app/administration/backup-and-restore/). Immich can recommend a coordinated backup workflow and identify broken assets; this prototype instead ranks combinations of **already-existing** backups.
 
+## Start here
+
+- **Try the documented demo:** use the [0.2.0 read-only GitHub prerelease](https://github.com/Foxy9795/restore-pair/releases/tag/v0.2.0). The linked release provides a wheel checksum and an offline `restore-pair demo` command. Installing from `main` below instead installs the current 0.1.0 source and uses `python demo.py`.
+- **Already have unpacked Arkive snapshots?** The [Arkive handoff example](examples/arkive_handoff/README.md) selects inputs from supported Arkive 0.7.3 manifests on disposable copies only. The selector does not verify that the database and media match; run Restore Pair's read-only check separately. The example lives in the checkout, not the prerelease wheel. [Pilot scope and feedback](https://github.com/Foxy9795/restore-pair/issues/1).
+
 ## Related tools maintained here
 
 Each tool keeps its own interface and setup. Start in its README; it does not need the other tools installed. File issues in this repository and include the tool name.
