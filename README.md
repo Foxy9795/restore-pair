@@ -62,7 +62,20 @@ If a source changes while staging, the output stays marked incomplete. Keep plan
 
 This prototype verifies existing content for referenced **managed original assets** only. It does not validate albums, permissions, face data, generated assets, cloud objects, unsupported path layouts, PostgreSQL extensions, or app runtime behavior. It does not count or salvage files omitted from a database. An older database can also contain older metadata for assets that still have the same IDs. It must not be used as a guarantee of complete recovery. Only use stationary snapshots; concurrent changes to input directories are unsupported. Keep the existing copy untouched and rehearse any selected pair in a separate environment.
 
-The parser covers PostgreSQL plain COPY text dumps (raw or gzip), not .dump custom archives, INSERT-mode dumps, or all past and future Immich schemas. External libraries, path-only checksums and symlinks are not verified and prevent a complete recommendation. The current fixture case starts with three originals; the production-scale cost and user value are not yet measured.
+The parser covers PostgreSQL plain COPY text dumps (raw or gzip), not .dump custom archives, INSERT-mode dumps, multiline COPY headers, or all past and future Immich schemas. For recognizable `pg_dumpall` cluster dumps, it requires the asset COPY to finish in a database section with its own completion marker and requires the terminal cluster completion block. Use unmodified producer output: these marker checks detect truncation of the supported layout, but do not parse arbitrary SQL, authenticate the producer, or establish that a complete cluster restore succeeds. External libraries, path-only checksums and symlinks are not verified and prevent a complete recommendation. The current fixture case starts with three originals; the production-scale cost and user value are not yet measured.
+
+For an unchanged standalone PostgreSQL plain COPY dump, add
+`--strict-standalone-dump` to the read-only Immich check to require the native
+terminal comment block. When the dump opens a restriction, strict mode also
+requires its matching closing directive at the end and rejects premature or
+duplicate closing directives. It accepts raw and gzip inputs; this layout was
+tested with PostgreSQL 17.12 output. Invalid framing is exit 2. Without the
+flag, the legacy standalone check accepts a completion marker without checking
+its full trailer. This is a producer-shaped trailer check, not a full psql
+lexer or a validator for arbitrary SQL. The flag does not change cluster or
+staging checks, execute SQL, authenticate the dump, or prove it is restorable.
+
+    restore-pair immich --strict-standalone-dump --db standalone.sql.gz --media ./media-copy
 
 See TEST-RESULTS.md for evidence from a disposable official Immich v3.4.2 install, with three photos and induced backup faults. The findings are limited to managed originals on the tested version, not all library semantics and not an independent production incident. The app-backed proofs are limited to two specific applications, not general recovery tooling. The next gate is an independent recovery operator or field-like supplied fixture and a larger storage benchmark.
 

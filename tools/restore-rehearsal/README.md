@@ -56,3 +56,25 @@ python -m unittest discover -s tests -v
 ```
 
 MIT licensed.
+
+#### Optional version 2 integer-key witnesses
+
+A row count alone can pass on a stale backup when rows were replaced.
+A version 2 series contract keeps the same minimum-row checks and adds
+exact existence checks for independently known integer keys:
+
+```json
+{"version": 2, "min_rows": {"orders": 1},
+ "required_integer_keys": {"orders": {"column": "id", "values": [42]}}}
+```
+
+Record the canary ID independently from the backup under test. Use an
+ordinary table in the main database with the exact named INTEGER PRIMARY
+KEY alias of SQLite's rowid. Composite or separately indexed primary keys,
+views, virtual tables, and WITHOUT ROWID tables do not qualify. There are
+at most 100 distinct values across all table checks, with signed 64-bit
+integers only. Unsupported schemas or missing keys fail the candidate.
+No witness values or row contents are emitted. Keep the contract private:
+the receipt's contract SHA-256 is a binding, not protection against guessing
+a low-entropy key. A match proves only existence of these selected keys,
+not row contents, snapshot freshness, or a complete application restore.

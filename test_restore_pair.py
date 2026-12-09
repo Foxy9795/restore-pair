@@ -125,6 +125,153 @@ class TestRecovery(unittest.TestCase):
         p=self.dump(1,[(1,"library/a",b"foo","sha1")],truncated=True)
         m=self.media(1,{"library/a":b"foo"})
         self.assertEqual(self.cli([p],[m]).returncode,2)
+    def test_pg_dumpall_sections_and_terminal_cluster_footer(self):
+        p=make_dump(self.root/"database.sql",[(1,"library/a",b"foo","sha1")])
+        start=rp.DATABASE_START+b"\n"
+        end=rp.DATABASE_END+b"\n"
+        asset=p.read_bytes().removeprefix(start).removesuffix(end)
+        media=self.media(1,{"library/a":b"foo"})
+        head=b"--\n"+rp.CLUSTER_START+b"\n--\n\n"
+        # The native wrapper puts connects before the header for databases
+        # that already exist, and inside the header for created databases.
+        earlier=b"\\connect template1\n"+start+end
+        matched=start+b'\\connect "immich library"\n'+asset
+        later=b"\\connect postgres\n"+start+end
+        tail=b"--\n"+rp.CLUSTER_END+b"\n--\n\n"
+        sibling=(b"COPY public.other (txt) FROM stdin;\n"+rp.DATABASE_END+b"\n"+
+                 rp.CLUSTER_END+b"\n"+b"\\.\n")
+        valid=head+earlier+matched+sibling+end+later+tail
+        cases={
+            "uncompressed": (valid, 0),
+            "earlier_footer_only": (head+earlier+matched, 2),
+            "no_cluster_footer": (head+earlier+matched+end+later, 2),
+            "foreign_footer": (head+earlier+matched+later+tail, 2),
+            "foreign_connect_before_footer": (head+earlier+matched+b"\\connect unrelated\n"+end+tail, 2),
+            "copy_text_is_not_a_footer": (head+earlier+matched+sibling+tail, 2),
+            "truncated_other_copy": (head+earlier+matched+sibling.removesuffix(b"\\.\n")+end+tail, 2),
+            "malformed_terminal_block": (valid.removesuffix(b"--\n\n"), 2),
+            "trailing_statement": (valid+b"SELECT 0;\n", 2),
+            "asset_without_connect": (head+earlier+start+asset+end+tail, 2),
+            "lowercase_copy_keyword": (
+                head+earlier+matched+sibling.replace(b"COPY ",b"copy ",1)+end+tail, 2
+            ),
+            "indented_copy_keyword": (head+earlier+matched+b" \t"+sibling+end+tail, 2),
+            "bare_copy_keyword": (head+earlier+matched+b"COPY\n"+sibling+end+tail, 2),
+            "copy_after_same_line_statement": (
+                head+earlier+matched+b"SELECT 1; "+sibling+end+tail, 2
+            ),
+            "copy_after_same_line_comment": (
+                head+earlier+matched+b"/* harmless */ "+sibling+end+tail, 2
+            ),
+            "unterminated_statement_at_footer": (
+                head+earlier+matched+b"CREATE TABLE incomplete (\n"+end+tail, 2
+            ),
+            "copy_identifier_in_table_definition": (
+                head+earlier+matched+b"CREATE TABLE helper (\n  copy text\n);\n"+end+tail, 0
+            ),
+            "unsupported_multiline_copy_header": (
+                head+earlier+matched+b'COPY public."unusual\nname" (payload) FROM stdin;\n'+end+tail, 2
+            ),
+            "late_cluster_header": (earlier+head+matched+end+later+tail, 2),
+            "single_database_footer_before_asset": (start+end+asset, 2),
+            "concatenated_plain": (earlier+matched+end, 2),
+        }
+        for name,(contents,expected) in cases.items():
+            with self.subTest(name=name):
+                f=self.root/f"{name}.sql"
+                f.write_bytes(contents)
+                result=subprocess.run([sys.executable,"-m","restore_pair_cli","immich","--format","json", "--db",str(f),"--media",str(media)], cwd=SCRIPT.parent,capture_output=True,text=True,timeout=10)
+                self.assertEqual(result.returncode,expected,result.stderr)
+                if expected==2:
+                    self.assertIn("unrecognized or incomplete pg_dump",result.stderr)
+                    self.assertFalse(result.stdout)
+                else:
+                    self.assertEqual(json.loads(result.stdout)["recommendation"]["verified"],1)
+                self.assertEqual(f.read_bytes(),contents)
+        gz=self.root/"cluster.sql.gz"
+        gz.write_bytes(gzip.compress(valid))
+        self.assertEqual(self.cli([gz],[media]).returncode,0)
+    def test_pg_dump_markers_inside_generated_sql_are_not_control_lines(self):
+        p=make_dump(self.root/"quotes.sql",[(1,"library/a",b"foo","sha1")])
+        media=self.media(1,{"library/a":b"foo"})
+        start=rp.DATABASE_START+b"\n"
+        end=rp.DATABASE_END+b"\n"
+        original=p.read_bytes()
+        asset=original.removeprefix(start).removesuffix(end)
+        imitation=b"--\n"+end+b"--\n"
+        cases=[
+            (b"CREATE FUNCTION note() RETURNS text LANGUAGE sql AS $fixture$\n",
+             b" SELECT 'fixture' $fixture$;\n"),
+            (b"COMMENT ON TABLE example IS 'literal ''text''\n",b"continued';\n"),
+            (b"COMMENT ON TABLE example IS E'contains \\'quoted\\' text\n",b"continued';\n"),
+            (b'CREATE TABLE "identifier "" split\n',b'continued" (id int);\n'),
+            (b"/* outer /* nested */\n",b"*/\n"),
+        ]
+        for prefix,suffix in cases:
+            with self.subTest(prefix=prefix):
+                p.write_bytes(start+prefix+imitation+suffix+asset+end)
+                self.assertEqual(self.cli([p],[media]).returncode,0)
+                p.write_bytes(start+asset+prefix+imitation)
+                result=self.cli([p],[media])
+                self.assertEqual(result.returncode,2,result.stderr)
+                self.assertFalse(result.stdout)
+        cluster=b"--\n"+rp.CLUSTER_START+b"\n--\n"+start+b"\\connect immich\n"
+        outer=b"--\n"+rp.CLUSTER_END+b"\n--\n"
+        p.write_bytes(cluster+asset+b"COMMENT ON TABLE example IS 'continued\n"+imitation+outer)
+        result=self.cli([p],[media])
+        self.assertEqual(result.returncode,2,result.stderr)
+        self.assertFalse(result.stdout)
+    def test_plain_database_accepts_native_trailing_unrestrict(self):
+        d=make_dump(self.root/"plain.sql",[(1,"library/a",b"foo","sha1")])
+        bounds=b"\\unrestrict matchedKey\n"
+        d.write_bytes(d.read_bytes()+bounds)
+        media=self.media(1,{"library/a":b"foo"})
+        self.assertEqual(self.cli([d],[media]).returncode,0)
+    def test_opt_in_standalone_trailer_preserves_legacy_and_rejects_early_close(self):
+        dump=make_dump(self.root/"fixture.sql",[(1,"library/a",b"foo","sha1")])
+        base=dump.read_bytes()
+        head=b"--\n"+rp.DATABASE_START+b"\n--\n\n\\restrict fixtureKey\n\n"
+        body=base.removeprefix(rp.DATABASE_START+b"\n").removesuffix(rp.DATABASE_END+b"\n")
+        marker=b"--\n"+rp.DATABASE_END
+        footer=marker+b"\n--\n\n\\unrestrict fixtureKey\n\n"
+        valid=head+body+footer
+        media=self.media(1,{"library/a":b"foo"})
+        literal=b"COMMENT ON TABLE example IS 'quoted data\n\\unrestrict WrongKey\nend';\n"
+        copy_field=b"COPY public.notes (raw) FROM stdin;\n\\unrestrict WrongKey\n\\.\n"
+        cases=[
+            ("valid", valid, 0),
+            ("quoted-psql-text", head+literal+body+footer, 0),
+            ("nonasset-copy-data", head+copy_field+body+footer, 0),
+            ("marker-cut", head+body+marker, 2),
+            ("missing-key", head+body+marker+b"\n--\n\n", 2),
+            ("wrong-final-key", valid.replace(b"\\unrestrict fixtureKey",b"\\unrestrict WrongKey"), 2),
+            ("early-key", head+b"\\unrestrict fixtureKey\n\n"+body+footer, 2),
+            ("indented-orphan", head.split(b"\\restrict")[0]+b"\t\\unrestrict WrongKey\nSET statement_timeout = 0;\n"+body+marker+b"\n--\n\n", 2),
+            ("form-feed-indent", head+b"\f\\unrestrict WrongKey\nSET statement_timeout = 0;\n"+body+footer, 2),
+            ("form-feed-separator", head+b"\\unrestrict\fWrongKey\nSET statement_timeout = 0;\n"+body+footer, 2),
+            ("vertical-tab-separator", head+b"\\unrestrict\vWrongKey\nSET statement_timeout = 0;\n"+body+footer, 2),
+            ("carriage-return-separator", head+b"\\unrestrict\rWrongKey\nSET statement_timeout = 0;\n"+body+footer, 2),
+            ("backslash-boundary", head+b"\\unrestrict\\echo note\nSET statement_timeout = 0;\n"+body+footer, 2),
+            ("duplicate-close", valid+b"\\unrestrict fixtureKey\n\n", 2),
+        ]
+        for name, raw, expected in cases:
+            with self.subTest(name=name):
+                gz=self.root/f"{name}.sql.gz"
+                wire=gzip.compress(raw)
+                gz.write_bytes(wire)
+                argv=[sys.executable,"-B","-m","restore_pair_cli","immich","--format","json",
+                      "--db",str(gz),"--media",str(media)]
+                legacy=subprocess.run(argv,cwd=SCRIPT.parent,capture_output=True,text=True,timeout=10)
+                strict=subprocess.run(argv+["--strict-standalone-dump"],cwd=SCRIPT.parent,
+                                      capture_output=True,text=True,timeout=10)
+                self.assertEqual(legacy.returncode,0,legacy.stderr)
+                self.assertEqual(strict.returncode,expected,strict.stderr)
+                if expected==2:
+                    self.assertIn("incomplete standalone pg_dump trailer",strict.stderr)
+                    self.assertFalse(strict.stdout)
+                else:
+                    self.assertEqual(strict.stdout,legacy.stdout)
+                self.assertEqual(gz.read_bytes(),wire)
     def test_plain_file_and_copy_escape(self):
         self.assertEqual(rp.uncopy(b"tab\\tname"), "tab\tname")
         p=make_dump(self.root/"a.sql",[(1,"library/portable\\055name",b"foo","sha1")])

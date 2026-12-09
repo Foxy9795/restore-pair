@@ -82,6 +82,8 @@ def main(argv=None):
         scan.add_argument("--require-newest", action="store_true",
                           help="exit 3 unless the newest database has a valid recovery")
         if adapter == "immich":
+            scan.add_argument("--strict-standalone-dump", action="store_true",
+                              help="require native terminal framing for standalone PostgreSQL dumps")
             scan.add_argument("--plan-mixed", action="store_true", help="plan newest DB recovery using multiple media copies")
         else:
             scan.add_argument("--plan-relocated", action="store_true", help="look for renamed original/archive contents")
@@ -97,7 +99,8 @@ def main(argv=None):
             print(json.dumps(stage(manifest, args.media, args.destination, args.db), indent=2))
             return 0
         if args.command == "immich":
-            output = run(args.db, args.media, include_mixed=args.plan_mixed)
+            output = run(args.db, args.media, include_mixed=args.plan_mixed,
+                         strict_standalone=args.strict_standalone_dump)
         else:
             output = choose(args.db, args.media, plan_relocated=args.plan_relocated)
     except (OSError, ValueError, EOFError, sqlite3.Error, TypeError, AttributeError, KeyError) as exc:

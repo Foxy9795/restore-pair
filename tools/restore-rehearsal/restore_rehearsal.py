@@ -86,6 +86,32 @@ def configure(conn, budget):
     conn.set_progress_handler(lambda: (budget(), 0)[1], 2000)
 
 
+def check_integer_witnesses(db, witnesses, budget):
+    # table_list identifies rowid storage; xinfo identifies the declared
+    # column and pk arity; a separate pk index disproves rowid aliasing.
+    rowid_tables = {name for schema, name, kind, _, wr, _ in db.execute("PRAGMA table_list")
+                    if schema == "main" and kind == "table" and not wr
+                    and not name.startswith("sqlite_")}
+    for table, column, keys in witnesses:
+        budget()
+        if table not in rowid_tables:
+            return False
+        primary = [row for row in db.execute("SELECT * FROM pragma_table_xinfo(?, 'main')", (table,))
+                   if row[5]]
+        if (len(primary) != 1 or primary[0][1] != column or primary[0][2].upper() != "INTEGER"
+                or primary[0][5:] != (1, 0)):
+            return False
+        if any(index[3] == "pk"
+               for index in db.execute("SELECT * FROM pragma_index_list(?, 'main')", (table,))):
+            return False
+        statement = f"SELECT 1 FROM main.{quote(table)} NOT INDEXED WHERE {quote(column)} = ? LIMIT 1"
+        for key in keys:
+            budget()
+            if db.execute(statement, (key,)).fetchone() != (1,):
+                return False
+    return True
+
+
 def run(args, report):
     deadline = time.monotonic() + args.timeout
 
@@ -145,6 +171,12 @@ def run(args, report):
                     item["observed_at_least"] = observed
                     item["passed"] = observed >= minimum
                 report["checks"].append(item)
+            witnesses = getattr(args, "integer_witnesses", ())
+            if witnesses:
+                report["checks"].append({
+                    "check": "required_integer_keys",
+                    "passed": check_integer_witnesses(restored_db, witnesses, budget),
+                })
         finally:
             restored_db.close()
 
