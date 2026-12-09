@@ -10,6 +10,8 @@ from restore_rehearsal import MAX_ASSERTIONS, parse_assertion, rehearse
 
 MAX_CONTRACT_BYTES = 65536
 MAX_CANDIDATES = 10
+MAX_WITNESS_KEYS = 100
+MIN_KEY, MAX_KEY = -(2**63), 2**63 - 1
 
 
 def unique_keys(entries):
@@ -30,8 +32,14 @@ def read_contract(path):
         obj = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_keys)
     except (UnicodeError, json.JSONDecodeError, RecursionError):
         raise ValueError("Contract must be a UTF-8 JSON object.") from None
-    if (not isinstance(obj, dict) or set(obj) != {"version", "min_rows"}
-            or type(obj["version"]) is not int or obj["version"] != 1):
+    version = obj.get("version") if isinstance(obj, dict) else None
+    if type(version) is int and version == 2:
+        if set(obj) != {"version", "min_rows", "required_integer_keys"}:
+            raise ValueError("Version 2 requires exactly version, min_rows and required_integer_keys.")
+        witnesses = parse_witnesses(obj["required_integer_keys"])
+    elif type(version) is int and version == 1 and set(obj) == {"version", "min_rows"}:
+        witnesses = []
+    else:
         raise ValueError("Contract requires exactly 'version': 1 and 'min_rows'.")
     minima = obj["min_rows"]
     if not isinstance(minima, dict) or not 1 <= len(minima) <= MAX_ASSERTIONS:
@@ -44,7 +52,35 @@ def read_contract(path):
             checks.append(parse_assertion(f"{table}={threshold}"))
         except argparse.ArgumentTypeError as error:
             raise ValueError(str(error)) from None
-    return sorted(checks), hashlib.sha256(raw).hexdigest()
+    return sorted(checks), witnesses, hashlib.sha256(raw).hexdigest()
+
+
+def parse_witnesses(value):
+    if not isinstance(value, dict) or not 1 <= len(value) <= MAX_WITNESS_KEYS:
+        raise ValueError("required_integer_keys requires 1 to 100 table entries.")
+    witnesses = []
+    total = 0
+    for table, spec in value.items():
+        if not isinstance(spec, dict) or set(spec) != {"column", "values"}:
+            raise ValueError("Each integer witness requires exactly column and values.")
+        column, values = spec["column"], spec["values"]
+        if not isinstance(column, str):
+            raise ValueError("Integer witness identifiers must be supported names.")
+        try:
+            for identifier in (table, column):
+                parse_assertion(f"{identifier}=0")
+                identifier.encode("utf-8")
+        except (argparse.ArgumentTypeError, UnicodeError):
+            raise ValueError("Integer witness identifiers must be supported names.") from None
+        if not isinstance(values, list) or not 1 <= len(values) <= MAX_WITNESS_KEYS - total:
+            raise ValueError("Specify 1 to 100 integer witness values across all tables.")
+        if any(type(key) is not int or not MIN_KEY <= key <= MAX_KEY for key in values):
+            raise ValueError("Witness values must be signed 64-bit integers.")
+        if len(set(values)) != len(values):
+            raise ValueError("Duplicate witness values for a table are not allowed.")
+        total += len(values)
+        witnesses.append((table, column, tuple(values)))
+    return sorted(witnesses)
 
 
 def main(argv=None):
@@ -60,7 +96,7 @@ def main(argv=None):
     if len(args.backups) > MAX_CANDIDATES:
         parser.error("at most 10 backup candidates per run")
     try:
-        checks, contract_digest = read_contract(args.contract)
+        checks, witnesses, contract_digest = read_contract(args.contract)
     except (OSError, ValueError) as error:
         detail = "Could not read contract." if isinstance(error, OSError) else str(error)
         if args.json:
@@ -73,7 +109,7 @@ def main(argv=None):
                "selected_index": None, "candidates": []}
     for number, backup in enumerate(args.backups, start=1):
         config = argparse.Namespace(backup=backup, max_mib=args.max_mib,
-                                    timeout=args.timeout, min_rows=checks)
+                                    timeout=args.timeout, min_rows=checks, integer_witnesses=witnesses)
         evidence, code = rehearse(config)
         receipt["candidates"].append({"index": number, "filename": backup.name,
                                       "check_exit_code": code, "evidence": evidence})
