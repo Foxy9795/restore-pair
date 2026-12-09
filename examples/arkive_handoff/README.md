@@ -5,7 +5,26 @@ directory from a stationary, already unpacked **disposable** snapshot copy. It
 prints a proposed Restore Pair command as a JSON argument list. It does not run
 the command, touch a live service, or verify a restore.
 
-## Try it
+## Try the synthetic demo first
+
+From the Restore Pair checkout, with Python 3.11 or later:
+
+```sh
+python -B examples/arkive_handoff/demo.py
+```
+
+No install, network, database, or existing snapshots are needed. The demo
+creates synthetic read-only files in a temporary directory, runs the selector
+twice, and hands each proposed argument list to the actual Restore Pair CLI.
+The same dump verifies 1/1 assets against the matching copy (CLI exit 0) and
+0/1 against different bytes at the same media path (CLI exit 3). The demo
+checks that every input file's bytes are unchanged, removes the temporary
+inputs, and exits 0 only if both outcomes match expectations.
+
+This exercises the handoff, not native Arkive or Immich backup or restoration,
+an authenticated link between the two copies, or independent adoption.
+
+## Select inputs from a disposable copy
 
 From the Restore Pair checkout, with Python 3.11 or later:
 
