@@ -4,7 +4,7 @@ Find a consistent combination of database and media snapshots **before** you ove
 
 ## Start here
 
-- **Try the documented demo:** use the [0.2.0 read-only GitHub prerelease](https://github.com/Foxy9795/restore-pair/releases/tag/v0.2.0). The linked release provides a wheel checksum and an offline `restore-pair demo` command. Installing from `main` below instead installs the current 0.1.0 source and uses `python demo.py`.
+- **Try the documented demo:** use the [0.2.0 read-only GitHub prerelease](https://github.com/Foxy9795/restore-pair/releases/tag/v0.2.0). The linked release provides a wheel checksum and an offline `restore-pair demo` command. A checkout and that historical prerelease can have different versions; run `restore-pair --version` after installing.
 - **Already have unpacked Arkive snapshots?** The [Arkive handoff example](examples/arkive_handoff/README.md) selects inputs from supported Arkive 0.7.3 manifests on disposable copies only. The selector does not verify that the database and media match; run Restore Pair's read-only check separately. The example lives in the checkout, not the prerelease wheel. [Pilot scope and feedback](https://github.com/Foxy9795/restore-pair/issues/1).
 
 ## Related tools maintained here
@@ -22,6 +22,7 @@ Python 3.11+, no runtime dependencies. From the checkout:
 
     python -m pip install .
     restore-pair --help
+    restore-pair demo
 
 Run without installing using `python -m restore_pair_cli` instead of `restore-pair`.
 The default report shows the full verification matrix, recommendation and
@@ -38,6 +39,16 @@ Python 3.11 or later, no dependencies:
     python -B -m unittest -v
 
 The demo passes actual gzip-compressed COPY-format fixtures and file trees through the CLI. The newest pair verifies one of three original files; database 3 plus media snapshot 2 verifies all three. Labels are 1-based indexes in the order supplied to the tool.
+
+## Experimental Forgejo LFS check
+
+`restore-pair forgejo-lfs` verifies one known LFS file against a pinned Git
+commit, a standalone SQLite database copy, and local LFS storage copies.
+Git must be installed. It does not check a whole repository, recover a project,
+or verify general Gitea compatibility. See the [operator runbook](docs/operators.md#forgejo-lfs-experimental).
+
+The [K8up export guide](docs/k8up-immich-exports.md) describes how to select
+already-exported Immich data; it does not run the K8up operator.
 
 ## Immich
 

@@ -21,3 +21,22 @@ jobs:
       - run: restore-pair --help
       - run: python -B -m unittest discover -v
       - run: python -B -m unittest discover -s examples/arkive_handoff -v
+      - name: Verify wheel in a fresh environment
+        shell: bash
+        run: |
+          python -m pip wheel --no-deps --wheel-dir release-dist .
+          python -m venv release-env
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            release_python=./release-env/Scripts/python.exe
+          else
+            release_python=./release-env/bin/python
+          fi
+          shopt -s nullglob
+          wheels=(release-dist/restore_pair-*.whl)
+          if [[ ${#wheels[@]} -ne 1 ]]; then
+            echo "Expected exactly one Restore Pair wheel, found ${#wheels[@]}" >&2
+            exit 1
+          fi
+          expected_version=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          "$release_python" -m pip install --no-index --no-deps "${wheels[0]}"
+          "$release_python" -B verify_installed_release.py --expected-version "$expected_version"

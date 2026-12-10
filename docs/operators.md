@@ -18,6 +18,23 @@
    deployment. Validate records and downloaded bytes yourself. Do not replace
    a live installation based solely on a Restore Pair report.
 
+## Forgejo LFS (experimental)
+
+Use a trusted, stationary bare repository named `OWNER/REPO.git`, a clean
+standalone SQLite Forgejo database copy, and unpacked local LFS storage roots
+ordered oldest first. Git must be available. Supply the full SHA-1 commit
+from an independent record and a known non-executable regular pointer path
+inside that commit:
+
+    KNOWN_COMMIT=REPLACE_WITH_INDEPENDENTLY_RECORDED_SHA1
+    restore-pair forgejo-lfs --db ./forgejo.db --repo ./OWNER/REPO.git --commit "$KNOWN_COMMIT" --member path/to/file --lfs ./old-copy --lfs ./new-copy
+
+Exit 0 means one supported registration and object agree; exit 3 means no
+verified storage copy for that file; exit 2 means unusable inputs. This does
+not restore Forgejo, validate a whole Git repository, or support every
+database backend, LFS layout, or Gitea version. Summary output omits private
+paths and identifiers; keep detailed JSON local.
+
 ## Exit codes
 
 * **0**: the chosen pairing verified all files in scope, or an explicitly
