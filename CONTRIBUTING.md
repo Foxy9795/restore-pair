@@ -22,6 +22,34 @@ If you already have disposable Arkive and Immich copies, the [read-only pilot](h
 
 The [operator runbook](docs/operators.md) explains supported inputs and exit codes. Keep results narrow: file verification, app startup, and a successful recovery are separate checks.
 
+## Find the right code and test
+
+- [`restore_pair_cli.py`](restore_pair_cli.py) is the installed command's entry point. Keep checks for exit codes, report fields, and summary redaction in [`test_preview_cli.py`](test_preview_cli.py).
+- [`restore_pair.py`](restore_pair.py), [`paperless_probe.py`](paperless_probe.py), and [`forgejo_lfs.py`](forgejo_lfs.py) implement the Immich, Paperless-ngx, and Forgejo LFS checks. Start parser and matching tests in the corresponding `test_*.py` file.
+- [`stage_recovery.py`](stage_recovery.py) is the separate Immich staging path. It writes to a new scratch destination; a check must not write to its input copies. [`test_stage_recovery.py`](test_stage_recovery.py) exercises that boundary.
+
+### A focused regression to contribute
+
+Extend [`test_preview_cli.py`](test_preview_cli.py) with a Paperless-ngx case in
+which the same disposable SQLite database matches two media copies, but a
+third, newest copy has a different, same-size archive for the same document.
+Use the existing temporary directory fixture, synthetic bytes, and the
+unified CLI helper: `self.cli("paperless", [db], [first, second, wrong], "--format", "json", "--require-newest")`.
+The media order is complete, complete, wrong archive. Parse JSON from stdout
+and assert exit 0, `newest_pair["media"] == 3`,
+`newest_pair["failures"][str(doc_id)]["archive"] == "checksum mismatch"`,
+and `recommendation["media"] == 2`. The flag requires the newest **database**,
+not newest media. Repeat with `[wrong]` as the media list and the same two
+options: expect exit 3 and `recommendation` to be JSON null.
+Fingerprint the SQLite and media inputs before and after both checks, and
+run the targeted suite from the repo root:
+
+```sh
+python -B -m unittest -v test_preview_cli
+```
+
+No installed package, Paperless service, or real backup is needed for this test.
+
 ## Add evidence for a PostgreSQL dump producer version
 
 Use an **unmodified plain standalone `pg_dump`** from a disposable fixture
