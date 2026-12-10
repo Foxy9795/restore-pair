@@ -4,8 +4,38 @@ Find a consistent combination of database and media snapshots **before** you ove
 
 ## Start here
 
-- **Try the documented demo:** use the [0.2.0 read-only GitHub prerelease](https://github.com/Foxy9795/restore-pair/releases/tag/v0.2.0). The linked release provides a wheel checksum and an offline `restore-pair demo` command. A checkout and that historical prerelease can have different versions; run `restore-pair --version` after installing.
+- **Try the read-only demo:** follow the [rc.2 wheel quickstart](#try-the-rc2-wheel) below.
 - **Already have unpacked Arkive snapshots?** The [Arkive handoff example](examples/arkive_handoff/README.md) selects inputs from supported Arkive 0.7.3 manifests on disposable copies only. The selector does not verify that the database and media match; run Restore Pair's read-only check separately. The example lives in the checkout, not the prerelease wheel. [Pilot scope and feedback](https://github.com/Foxy9795/restore-pair/issues/1).
+
+## Try the rc.2 wheel
+
+Download `restore_pair-0.3.0rc2-py3-none-any.whl` from the pinned
+[v0.3.0-rc.2 GitHub prerelease](https://github.com/Foxy9795/restore-pair/releases/tag/v0.3.0-rc.2).
+Use a fresh Python 3.11+ virtual environment and run this from the download
+directory, not a Restore Pair checkout. There are no runtime dependencies.
+
+Verify the wheel before installing. Continue only if the first command prints
+`SHA-256 OK`:
+
+```console
+python -c "import hashlib, pathlib, sys; h=hashlib.sha256(pathlib.Path('restore_pair-0.3.0rc2-py3-none-any.whl').read_bytes()).hexdigest(); sys.exit('SHA-256 mismatch: ' + h) if h != 'cde301e6aa246b3a55fe8486841efc6cf34421ec525965d811146bd6af269b6b' else print('SHA-256 OK')"
+python -m pip install --no-index --no-deps ./restore_pair-0.3.0rc2-py3-none-any.whl
+restore-pair --version
+restore-pair demo
+```
+
+The version should be `restore-pair 0.3.0rc2`. The bundled demo generates
+synthetic backups in a temporary directory: the newest pair verifies 1 of 3
+originals, while a different pair verifies all 3. It does not read your backups,
+execute SQL, or prove that any application can be restored.
+
+If you need the Python source distribution instead, the separately attached
+`restore_pair-0.3.0rc2.tar.gz` has SHA-256
+`d83ab377fa2588faedad27883cd2d3c182881622fb05e7aa86cc0a838e876b15`.
+Do not use GitHub's auto-generated source archives as a substitute for this file.
+The [older 0.2.0 prerelease](https://github.com/Foxy9795/restore-pair/releases/tag/v0.2.0)
+remains available; use its own wheel, checksum and instructions rather than
+mixing versions.
 
 ## Related tools maintained here
 
