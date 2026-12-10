@@ -105,6 +105,31 @@ expose operator paths, and verbose JSON can include asset IDs and other
 identifying details. **Keep both outputs local; do not post them in logs,
 pull requests, or support threads.**
 
+## Run the A/B pilot without mixing the copies
+
+Keep A and B as separate, already unpacked disposable copies under one new,
+private directory, for example `./pilot/A` and `./pilot/B`. Use `./pilot`
+as the selector's `--snapshot-root` for all three runs. Do not point it at a
+live or shared parent or use absolute paths, `..`, or symlinks to reach the
+other copy. This common directory is not evidence that the backups belong
+together.
+
+For the example layout above, use these relative paths. Substitute your own
+independently identified paths within A and B.
+
+| Check | `--dump-dir` | `--media-root` |
+| --- | --- | --- |
+| A database and A media | `A/config/dumps` | `A/export/photos` |
+| B database and B media | `B/config/dumps` | `B/export/photos` |
+| B database and A media | `B/config/dumps` | `A/export/photos` |
+
+Use B's same independently identified dump filename for both B rows if
+`--dump` is needed. Inspect each proposed argument list and run the separate
+read-only check above with only that row's database and media. For synthetic B
+with one new managed original, expect Restore Pair exit 0 for the two matched
+rows and exit 3 for the crossed row. Exit 2 is an invalid or unsupported input,
+not a detected mismatch. Keep the receipts local.
+
 ## Test
 
 ```sh
