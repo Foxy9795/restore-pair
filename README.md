@@ -25,6 +25,16 @@ Python 3.11+, no runtime dependencies. From the checkout:
     restore-pair demo
 
 Run without installing using `python -m restore_pair_cli` instead of `restore-pair`.
+
+The examples below describe this checkout, not every released wheel. The linked
+`v0.2.0` demo wheel has neither `forgejo-lfs` nor `--strict-standalone-dump`.
+The [v0.3.0-rc.1 Forgejo preview](https://github.com/Foxy9795/restore-pair/releases/tag/v0.3.0-rc.1)
+wheel includes `forgejo-lfs`, but not `--strict-standalone-dump`. From this
+checkout, check for the command and option without installing or using backups:
+
+    python -B -m restore_pair_cli forgejo-lfs --help
+    python -B -m restore_pair_cli immich --help
+
 The default report shows the full verification matrix, recommendation and
 fallback warnings without paths or record IDs. Add `--format json` for a private
 machine-readable report. Add `--require-newest` to reject a recommendation that
