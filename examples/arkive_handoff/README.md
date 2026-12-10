@@ -59,13 +59,51 @@ duplicate names, including case-only duplicates, and missing selected inputs.
 Exit 0 means `selection_only`, not a compatible pair; output always includes
 `snapshot_binding_verified: false`. Exit 2 means no selection. The manifest
 does not authenticate or bind an Immich media generation to its dump.
-Inspect the proposed argument list locally. If you choose to execute it
-against those disposable copies, Restore Pair's report is a separate
-read-only check. Neither selection nor this example should activate or
-stage a restore. Both the printed argv and Restore Pair's subsequent
-verbose JSON can expose operator paths, and verbose JSON can include asset
-IDs and other identifying details. **Keep both outputs local; do not post
-them in logs, pull requests, or support threads.**
+If you choose to run Restore Pair's separate read-only check, keep the
+selector's JSON in a local file and independently identify the exact
+absolute paths of the disposable dump and media directory. Run this Python
+wrapper with a trusted local Python 3.11+ interpreter from the root of the
+same pinned checkout. No package install is needed.
+
+```python
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+def ask_path(prompt):
+    print(prompt, file=sys.stderr)
+    return input()
+
+receipt_path = Path(ask_path("Path to your local selector JSON:"))
+db = ask_path("Exact absolute path to the selected disposable dump:")
+media = ask_path("Exact absolute path to the selected disposable media directory:")
+if not all(Path(path).is_absolute() for path in (db, media)):
+    raise SystemExit("Use the two absolute paths you independently selected.")
+receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+expected = ["restore-pair", "immich", "--db", db, "--media", media, "--format", "json"]
+argv = receipt.get("restore_pair_argv") if isinstance(receipt, dict) else None
+if argv != expected:
+    raise SystemExit("Proposed argv does not match the eight expected arguments.")
+if not sys.executable:
+    raise SystemExit("Use a trusted local Python interpreter.")
+result = subprocess.run(
+    [sys.executable, "-B", "-m", "restore_pair_cli", *argv[1:]], shell=False, check=False,
+)
+raise SystemExit(result.returncode)
+```
+
+The wrapper accepts only the eight listed arguments in order. It replaces
+only the `restore-pair` command with the local interpreter's
+`-B -m restore_pair_cli` entry point and passes the remaining seven items
+as separate arguments with the shell disabled. Do not turn the JSON into
+shell text or pass it to `eval`. This check reads the dump; it does not
+execute its SQL, activate a restore, or stage files.
+
+Both the selector JSON and Restore Pair's subsequent verbose JSON can
+expose operator paths, and verbose JSON can include asset IDs and other
+identifying details. **Keep both outputs local; do not post them in logs,
+pull requests, or support threads.**
 
 ## Test
 
