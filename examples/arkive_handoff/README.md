@@ -50,7 +50,14 @@ and a `dumps` list, within 4 MiB. A selected entry has exact `db_type:
 "none"` or `"gzip"` and terminal `.sql` or `.sql.gz`, a positive observed
 size equal to `size_bytes`, and `integrity: "ok"`, `"skipped"` or
 `"unverifiable"`. These are the example's deliberately narrow acceptance
-rules, not a claim that every Arkive 0.7.3 deployment fits them. The producer
+rules, not a claim that every Arkive 0.7.3 deployment fits them. An untouched
+Arkive 0.7.2 manifest is unsupported even if it has schema version 1. Do not
+edit the manifest to make it pass. Arkive 0.7.3 can carry earlier dump entries
+forward when it rewrites a manifest: `arkive_version` describes the writer of
+that manifest, not the origin of each dump. Independently identify the dump
+from the intended backup; the header does not establish its provenance.
+
+The producer
 can retain older dumps; if multiple candidates match, independently identify
 the exact file and pass `--dump FILENAME`. The script never guesses recency
 from a timestamp or falls back after a file fails its checks. It refuses
@@ -134,7 +141,9 @@ selected inputs. Run the separate read-only wrapper above for each row,
 checking the proposed arguments against that row's independently selected
 absolute paths. For otherwise consistent matched controls, expect Restore
 Pair exit 0 on A/A and B/B and exit 3 (mismatch) on B/A. Exit 2 means
-invalid or unsupported input, not a detected mismatch. Keep the receipts
+invalid or unsupported input, not a detected mismatch. If the selector exits 2
+(for example, on an original Arkive 0.7.2 manifest), stop that check before the
+wrapper and mark the row unsupported, not a crossed-pair detection. Keep the receipts
 local. The common parent does not prove provenance, and this check does not
 execute SQL or restore either copy.
 

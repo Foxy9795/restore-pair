@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 import venv
@@ -131,6 +132,43 @@ class HandoffTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "manifest version"):
                     self.select()
                 self.doc[field] = old
+
+    def test_cli_distinguishes_old_manifest_from_retained_dump(self):
+        # Model two already unpacked manifests around one unchanged dump.
+        # Arkive 0.7.3 carries entries from the previous manifest forward.
+        self.doc["arkive_version"] = "0.7.2"
+        self.save()
+        args = ["--snapshot-root", str(self.root), "--dump-dir", "config/dumps",
+                "--media-root", "export/photos", "--container", "db", "--database", "immich",
+                "--dump", self.filename]
+
+        def run_selector():
+            before = self.hashes()
+            result = subprocess.run(
+                [sys.executable, "-B", str(Path(handoff.__file__).resolve()), *args],
+                capture_output=True, encoding="utf-8", check=False, timeout=30,
+            )
+            self.assertEqual(before, self.hashes())
+            return result.returncode, json.loads(result.stdout)
+
+        old_code, old_receipt = run_selector()
+        self.assertEqual(old_code, 2)
+        self.assertEqual(old_receipt["status"], "no_selection")
+        self.assertIn("only Arkive 0.7.3 manifest version 1", old_receipt["reason"])
+        self.assertNotIn("restore_pair_argv", old_receipt)
+
+        old_entry = copy.deepcopy(self.doc["dumps"][0])
+        old_dump_hash = self.hashes()[self.dump_file.relative_to(self.root)]
+        self.doc = {**self.doc, "arkive_version": "0.7.3",
+                    "generated_at": "2026-12-11T08:00:00Z"}
+        self.save()
+        new_code, new_receipt = run_selector()
+        self.assertEqual(new_code, 0)
+        self.assertEqual(new_receipt["status"], "selection_only")
+        self.assertIs(new_receipt["snapshot_binding_verified"], False)
+        self.assertEqual(new_receipt["restore_pair_argv"][3], str(self.dump_file))
+        self.assertEqual(self.doc["dumps"][0], old_entry)
+        self.assertEqual(self.hashes()[self.dump_file.relative_to(self.root)], old_dump_hash)
 
     def test_cli_reports_status_and_exit_code(self):
         args = ["--snapshot-root", str(self.root), "--dump-dir", "config/dumps",
