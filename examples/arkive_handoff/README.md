@@ -105,6 +105,39 @@ expose operator paths, and verbose JSON can include asset IDs and other
 identifying details. **Keep both outputs local; do not post them in logs,
 pull requests, or support threads.**
 
+## Run the A/B pilot with separate disposable copies
+
+Use trusted CPython 3.11 or later from the root of a pinned Restore Pair
+checkout containing this guide. No package install is needed. Put the
+stationary, already unpacked A and B copies under one new private disposable
+directory (for example, `./pilot/A` and `./pilot/B`). Keep them separate;
+do not point the selector at a live or shared parent or write to either copy.
+For all three runs, use `--snapshot-root ./pilot`. Each dump and media
+directory must be relative to that parent: do not use absolute paths,
+`..`, or symlinks to reach a copy.
+
+Choose a controlled B that contains a new **Immich-managed original** whose
+record is present in B's database dump and whose original bytes are present
+in B's media but absent from A's media. An arbitrary file copied into the
+media directory does not exercise this check.
+
+| Check | `--dump-dir` | `--media-root` |
+| --- | --- | --- |
+| A database and A media | `A/config/dumps` | `A/export/photos` |
+| B database and B media | `B/config/dumps` | `B/export/photos` |
+| B database and A media | `B/config/dumps` | `A/export/photos` |
+
+Substitute paths and database names independently identified for each copy.
+Use the same independently selected B dump for both B rows, passing
+`--dump FILENAME` if needed. The selector's exit 0 means only that it
+selected inputs. Run the separate read-only wrapper above for each row,
+checking the proposed arguments against that row's independently selected
+absolute paths. For otherwise consistent matched controls, expect Restore
+Pair exit 0 on A/A and B/B and exit 3 (mismatch) on B/A. Exit 2 means
+invalid or unsupported input, not a detected mismatch. Keep the receipts
+local. The common parent does not prove provenance, and this check does not
+execute SQL or restore either copy.
+
 ## Test
 
 ```sh
