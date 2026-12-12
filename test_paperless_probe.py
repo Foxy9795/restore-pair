@@ -60,6 +60,82 @@ class Recovery(unittest.TestCase):
         self.assertTrue(plan["sources"][2]["originals"]["relocated"])
         self.assertEqual(plan["unresolved"],{3:{"archive":"no content match in supplied media snapshots"}})
         self.assertEqual(before,self.fingerprint())
+    def test_unset_original_name_stays_unresolved_without_guessing(self):
+        db_path = self.root / "unset-original.sqlite3"
+        media = self.root / "single-media"
+        origins = media / "documents" / "originals"
+        nested = origins / "nested" / "named.txt"
+        nested.parent.mkdir(parents=True)
+        nested.write_bytes(self.a)
+        # Even a stock-looking basename with the exact content is not evidence
+        # of the filename selected by the backed-up Paperless parser registry.
+        (origins / "0000007.txt").write_bytes(self.a)
+        with closing(sqlite3.connect(db_path)) as db:
+            db.execute(
+                "CREATE TABLE documents_document("
+                "id INTEGER PRIMARY KEY, filename TEXT, checksum TEXT, "
+                "archive_filename TEXT, archive_checksum TEXT, mime_type TEXT)"
+            )
+            db.execute(
+                "INSERT INTO documents_document VALUES (?, ?, ?, ?, ?, ?)",
+                (7, None, self.sha(self.a), None, None, "text/plain"),
+            )
+            db.commit()
+        app_reason = "original filename is unset; Restore Pair does not resolve Paperless-generated names"
+        args = [
+            sys.executable, "-B", "-m", "restore_pair_cli", "paperless",
+            "--db", str(db_path), "--media", str(media), "--format", "json",
+            "--plan-relocated",
+        ]
+        for name, checksum, archive_name, archive_checksum, mime, kind, pair_reason, plan_reason in (
+            (None, self.sha(self.a), None, None, "text/plain", "originals", app_reason, app_reason),
+            ("", self.sha(self.a), None, None, "text/plain", "originals", app_reason, app_reason),
+            (None, self.sha(self.a), None, None, "application/x-custom", "originals", app_reason, app_reason),
+            (None, "not a hash", None, None, "text/plain", "originals",
+             "unsupported or missing SHA-256 checksum", "unverifiable database reference"),
+            (b"", self.sha(self.a), None, None, "text/plain", "originals",
+             "missing or unsupported path", "unverifiable database reference"),
+            (" ", self.sha(self.b), None, None, "text/plain", "originals",
+             "missing", "no content match in supplied media snapshots"),
+            ("nested/named.txt", self.sha(self.a), None, self.sha(self.b), "text/plain", "archive",
+             "missing or unsupported path", "unverifiable database reference"),
+            ("nested/named.txt", self.sha(self.a), None, None, "text/plain", None, None, None),
+        ):
+            with self.subTest(name=name, mime=mime, kind=kind, checksum=checksum):
+                with closing(sqlite3.connect(db_path)) as db:
+                    db.execute(
+                        "UPDATE documents_document SET filename=?, checksum=?, archive_filename=?, "
+                        "archive_checksum=?, mime_type=?",
+                        (name, checksum, archive_name, archive_checksum, mime),
+                    )
+                    db.commit()
+                before = self.fingerprint()
+                cli = subprocess.run(args, cwd=Path(__file__).resolve().parent,
+                                     capture_output=True, text=True, check=False)
+                self.assertEqual(cli.stderr, "")
+                self.assertEqual(cli.returncode, 3 if kind else 0)
+                result = json.loads(cli.stdout)
+                pair = result["newest_pair"]
+                plan = result["newest_database_content_plan"]
+                self.assertEqual(pair["verified"], 0 if kind else 1)
+                if name == " ":
+                    # A whitespace-only component can resolve to a directory
+                    # on Windows, rather than to a missing file as on Linux.
+                    self.assertIn(pair["failures"], (
+                        {"7": {kind: pair_reason}},
+                        {"7": {kind: "not a regular file"}},
+                    ))
+                else:
+                    self.assertEqual(pair["failures"], {"7": {kind: pair_reason}} if kind else {})
+                self.assertEqual(plan["unresolved"], {"7": {kind: plan_reason}} if kind else {})
+                self.assertEqual(plan["all_required_bytes_found"], not kind)
+                if kind == "originals":
+                    self.assertEqual(plan["sources"], {})
+                    self.assertEqual(plan["candidate_files_scanned"], 2 if name == " " else 0)
+                    self.assertIsNone(result["recommendation"])
+                    self.assertEqual(result["preferred_recovery"], {"kind": "none"})
+                self.assertEqual(before, self.fingerprint())
+
     def test_refuse_no_match(self):
         p=self.cli(self.databases[1:],self.media[-1:])
         self.assertEqual(p.returncode,3,p.stderr);self.assertIsNone(json.loads(p.stdout)["recommendation"])

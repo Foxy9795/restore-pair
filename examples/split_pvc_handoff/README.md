@@ -6,17 +6,23 @@ from a nested export, before restoring or starting Immich.
 
 ## Run the offline example
 
-From the root of this checkout, with Python 3.11 or newer:
+Download the [pinned fixture source ZIP](https://github.com/Foxy9795/restore-pair/archive/57fcb698367a047a3e1c7ac86cf4f0abde229088.zip).
+Extract it and open a terminal in the extracted
+`restore-pair-57fcb698367a047a3e1c7ac86cf4f0abde229088` folder.
+The Restore Pair 0.3.0rc2 release wheel and release-tag source provide a
+separate demo, not this example.
+
+With Python 3.11 or newer, run:
 
 ```sh
 python -B examples/split_pvc_handoff/split_pvc_operator_fixture.py --repo .
 ```
 
-No pip installation, network connection, running service, credentials, or
-operator data are needed. The script creates its own files in a temporary
-directory, invokes the checkout's existing Restore Pair CLI, and removes its
-own fixtures when the run finishes. A failed check makes the script exit
-nonzero.
+After downloading the source, the example runs offline. No pip installation,
+running service, credentials, or operator data are needed. The script creates
+its own files in a temporary directory, invokes the checkout's existing Restore
+Pair CLI, and removes its own fixtures when the run finishes. A failed check
+makes the script exit nonzero.
 
 | Comparison | Restore Pair exit | Managed originals verified |
 | --- | ---: | ---: |

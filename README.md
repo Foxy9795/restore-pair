@@ -128,6 +128,8 @@ For standalone Paperless SQLite backups and copies of the media directory, use:
 
 It examines the original and any referenced archive using the app's recorded SHA-256. Add --plan-relocated to look for renamed content anywhere within the corresponding trusted original/archive snapshot subtrees; output is advisory and read-only. It does not handle hot database files with WAL sidecars, Paperless's own exporter ZIP, PostgreSQL-backed Paperless, or automatically stage/restore a Paperless library. A live Paperless-ngx v3.5.1 management-CLI test ingested all three synthetic documents; Paperless itself then reported two errors with the newest pair and none with the selected pair.
 
+If the original filename is unset in the database, Paperless may derive it from the document ID and the app's parser configuration. Restore Pair does not guess that path or count the reference as verified, even if a file's checksum matches under an assumed name. Use `--format json` privately to see the diagnostic. For future backups from a working instance, consider the [Paperless document exporter](https://github.com/paperless-ngx/paperless-ngx/blob/v3.5.1/docs/administration.md#L277-L283) as a separate backup workflow; it cannot establish that an existing incomplete snapshot was valid.
+
 
 ## Evidence and status
 
