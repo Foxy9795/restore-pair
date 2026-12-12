@@ -9,7 +9,9 @@ import sqlite3
 import sys
 
 from forgejo_lfs import check_lfs, summarize_lfs
-from paperless_probe import choose
+from paperless_probe import (CheckpointMismatch, checkpoint_identity, choose,
+                             ensure_checkpoint_identity, read_checkpoint,
+                             verify_checkpoint_database)
 from restore_pair import run
 from restore_pair_demo import scenario
 from stage_recovery import stage
@@ -40,6 +42,8 @@ def summarize(result, adapter):
     for row in result["pairs"]:
         label = "compatible" if row["verified"] == row[total_key] else "incomplete"
         lines.append(f"{row['db']:>8}  {row['media']:>5}  {row['verified']:>4}/{row[total_key]:<4} {label}")
+    if "checkpoint" in result:
+        lines.append("Pinned checkpoint matched the database and the supplied Restic snapshot ID.")
     lines += ["", f"Newest pair: {newest['verified']}/{newest[total_key]} verified."]
     preferred = result["preferred_recovery"]["kind"]
     if preferred == "stage_newest":
@@ -95,6 +99,10 @@ def main(argv=None):
             scan.add_argument("--plan-mixed", action="store_true", help="plan newest DB recovery using multiple media copies")
         else:
             scan.add_argument("--plan-relocated", action="store_true", help="look for renamed original/archive contents")
+            scan.add_argument("--checkpoint-receipt", type=Path, metavar="JSON",
+                              help="check exactly one Restic generation against an independently pinned receipt")
+            scan.add_argument("--checkpoint-sha256", help="independently recorded SHA-256 of the receipt bytes")
+            scan.add_argument("--restic-snapshot-id", help="full ID used for the native Restic restore (not latest)")
     demo = commands.add_parser("demo", help="try a synthetic recovery without your own files")
     demo.add_argument("--format", choices=("summary", "json"), default="summary")
     forgejo = commands.add_parser("forgejo-lfs", help="check one pinned Forgejo LFS file without restoring")
@@ -110,6 +118,12 @@ def main(argv=None):
     stager.add_argument("--media", type=Path, action="append", required=True, help="same media directories in the original order")
     stager.add_argument("--destination", type=Path, required=True, help="new scratch folder; must not exist")
     args = parser.parse_args(argv)
+    exact = args.command == "paperless" and any(x is not None for x in (
+        args.checkpoint_receipt, args.checkpoint_sha256, args.restic_snapshot_id))
+    if exact and (not all((args.checkpoint_receipt, args.checkpoint_sha256, args.restic_snapshot_id))
+                  or len(args.db) != 1 or len(args.media) != 1 or args.plan_relocated):
+        parser.error("checkpoint mode requires all three checkpoint arguments, one --db, "
+                     "one --media and no --plan-relocated")
     try:
         if args.command == "demo":
             output = scenario()
@@ -132,7 +146,25 @@ def main(argv=None):
             output = run(args.db, args.media, include_mixed=args.plan_mixed,
                          strict_standalone=args.strict_standalone_dump)
         else:
-            output = choose(args.db, args.media, plan_relocated=args.plan_relocated)
+            checkpoint = None
+            if exact:
+                identity = checkpoint_identity(args.db[0])
+                checkpoint = read_checkpoint(args.checkpoint_receipt, args.checkpoint_sha256,
+                                             args.restic_snapshot_id, args.db[0])
+                ensure_checkpoint_identity(args.db[0], identity)
+            output = choose(args.db, args.media, plan_relocated=args.plan_relocated, checkpoint=checkpoint)
+            if exact:
+                verify_checkpoint_database(args.db[0], checkpoint)
+                ensure_checkpoint_identity(args.db[0], identity)
+                output["checkpoint"] = {"status": "match",
+                                        "scope": "pinned receipt, asserted Restic ID, database bytes and catalog IDs"}
+    except CheckpointMismatch as exc:
+        if args.format == "json":
+            print(json.dumps({"checkpoint": {"status": "mismatch", "reason": str(exc)},
+                              "recommendation": None, "preferred_recovery": {"kind": "none"}}, indent=2))
+        else:
+            print(f"Checkpoint rejected: {exc}. No recovery recommendation.")
+        return 3
     except (OSError, ValueError, EOFError, sqlite3.Error, TypeError, AttributeError, KeyError) as exc:
         if getattr(args, "format", "") == "summary":
             print("Could not check the backups. Verify that inputs are supported and readable; "
@@ -140,7 +172,7 @@ def main(argv=None):
         else:
             print(f"Restore Pair could not finish: {exc}", file=sys.stderr)
         return 2
-    output["preferred_recovery"] = preferred_recovery(output, args.require_newest)
+    output["preferred_recovery"] = preferred_recovery(output, args.require_newest or exact)
     print(json.dumps(output, indent=2) if args.format == "json" else summarize(output, args.command))
     return 0 if output["preferred_recovery"]["kind"] != "none" else 3
 
