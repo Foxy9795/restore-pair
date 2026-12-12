@@ -118,7 +118,15 @@ class Recovery(unittest.TestCase):
                 pair = result["newest_pair"]
                 plan = result["newest_database_content_plan"]
                 self.assertEqual(pair["verified"], 0 if kind else 1)
-                self.assertEqual(pair["failures"], {"7": {kind: pair_reason}} if kind else {})
+                if name == " ":
+                    # A whitespace-only component can resolve to a directory
+                    # on Windows, rather than to a missing file as on Linux.
+                    self.assertIn(pair["failures"], (
+                        {"7": {kind: pair_reason}},
+                        {"7": {kind: "not a regular file"}},
+                    ))
+                else:
+                    self.assertEqual(pair["failures"], {"7": {kind: pair_reason}} if kind else {})
                 self.assertEqual(plan["unresolved"], {"7": {kind: plan_reason}} if kind else {})
                 self.assertEqual(plan["all_required_bytes_found"], not kind)
                 if kind == "originals":
