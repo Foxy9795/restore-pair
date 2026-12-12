@@ -67,6 +67,11 @@ def digest(root, category, stored_name, cache):
         cache[key]=(None,"unreadable")
     return cache[key]
 
+def unset_original_name(category, name):
+    return category == "originals" and (name is None or name == "")
+
+UNSET_ORIGINAL = "original filename is unset; Restore Pair does not resolve Paperless-generated names"
+
 def inspect(rows, root, cache):
     failures = {}
     for identity, original, checksum, archive, archive_checksum in rows:
@@ -74,7 +79,12 @@ def inspect(rows, root, cache):
         if archive is not None or archive_checksum is not None:
             targets += [("archive", archive, archive_checksum)]
         for category, name, wanted in targets:
-            got, issue=digest(root, category, name, cache) if isinstance(wanted,str) and SHA256.fullmatch(wanted) else (None,"unsupported or missing SHA-256 checksum")
+            if not isinstance(wanted, str) or not SHA256.fullmatch(wanted):
+                got, issue = None, "unsupported or missing SHA-256 checksum"
+            elif unset_original_name(category, name):
+                got, issue = None, UNSET_ORIGINAL
+            else:
+                got, issue = digest(root, category, name, cache)
             if issue or got != wanted.lower():
                 failures.setdefault(identity,{})[category]=issue or "checksum mismatch"
     return {"total":len(rows),"verified":len(rows)-len(failures),"failures":failures}
@@ -101,6 +111,10 @@ def find_relocated(rows, snapshots, cache):
         pairs=[("originals",original,checksum)]
         if archive is not None or archive_checksum is not None: pairs.append(("archive",archive,archive_checksum))
         for category,name,digest_hex in pairs:
+            if (unset_original_name(category, name) and isinstance(digest_hex, str)
+                    and SHA256.fullmatch(digest_hex)):
+                unverified.setdefault(identity,{})[category]=UNSET_ORIGINAL
+                continue
             if not isinstance(name,str) or not name or len(PurePosixPath(name).parts)==0 or PurePosixPath(name).is_absolute() or ".." in PurePosixPath(name).parts or any(x in name for x in ("\\","\0",":")) or not isinstance(digest_hex,str) or not SHA256.fullmatch(digest_hex):
                 unverified.setdefault(identity,{})[category]="unverifiable database reference"
                 continue
