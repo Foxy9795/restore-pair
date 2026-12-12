@@ -10,7 +10,8 @@ import sys
 
 from forgejo_lfs import check_lfs, summarize_lfs
 from paperless_probe import (CheckpointMismatch, checkpoint_identity, choose,
-                             ensure_checkpoint_identity, read_checkpoint)
+                             ensure_checkpoint_identity, read_checkpoint,
+                             verify_checkpoint_database)
 from restore_pair import run
 from restore_pair_demo import scenario
 from stage_recovery import stage
@@ -153,6 +154,7 @@ def main(argv=None):
                 ensure_checkpoint_identity(args.db[0], identity)
             output = choose(args.db, args.media, plan_relocated=args.plan_relocated, checkpoint=checkpoint)
             if exact:
+                verify_checkpoint_database(args.db[0], checkpoint)
                 ensure_checkpoint_identity(args.db[0], identity)
                 output["checkpoint"] = {"status": "match",
                                         "scope": "pinned receipt, asserted Restic ID, database bytes and catalog IDs"}

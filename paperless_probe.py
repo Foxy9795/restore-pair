@@ -52,11 +52,15 @@ def read_checkpoint(path, pinned_sha256, snapshot_id, database):
         raise ValueError("invalid checkpoint receipt")
     if snapshot_id.lower() != r["restic_snapshot_id"].lower():
         raise CheckpointMismatch("Restic snapshot ID differs from the pinned checkpoint")
+    verify_checkpoint_database(database, r)
+    return r
+
+
+def verify_checkpoint_database(database, receipt):
     require_standalone(database)
     with database.open("rb") as stream:
-        if hashlib.file_digest(stream, "sha256").hexdigest() != r["database_sha256"].lower():
+        if hashlib.file_digest(stream, "sha256").hexdigest() != receipt["database_sha256"].lower():
             raise CheckpointMismatch("database bytes differ from the pinned checkpoint")
-    return r
 
 
 def present(x):

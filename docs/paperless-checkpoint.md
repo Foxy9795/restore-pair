@@ -31,7 +31,10 @@ find the newest recovery or to repair a failed one.
    Keep the extracted DB and media stationary and read-only to all other
    processes during checks. The verifier checks the database file identity,
    size, modification/change timestamps, and sidecar absence before hashing,
-   after hashing, and after the media check. This can detect ordinary changes
+   after hashing, and after the media check. It also rehashes the database
+   after the media check, which costs a second full read of the database but
+   can detect changed bytes on filesystems where the stat fields stay the same.
+   These checks can detect ordinary changes
    and replacements; it does not lock inputs, pin a filesystem snapshot, or
    protect against hostile concurrent writers. Media inputs must also remain
    stationary; their provenance is the operator's responsibility.

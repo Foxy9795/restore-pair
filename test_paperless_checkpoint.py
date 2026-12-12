@@ -102,7 +102,8 @@ class PaperlessCheckpoint(unittest.TestCase):
         with patch.object(restore_pair_cli, 'read_checkpoint', changed_after_digest):
             code, out, _ = self.run_cli()
         self.assertEqual(code, 3)
-        self.assertIn('database changed', out['checkpoint']['reason'])
+        self.assertIn(out['checkpoint']['reason'], ('database changed while verifying the checkpoint',
+                                                  'database bytes differ from the pinned checkpoint'))
         self.assertIsNone(out['recommendation'])
 
     def test_replaced_by_identical_db_and_sidecar_during_media_scan(self):
@@ -130,6 +131,23 @@ class PaperlessCheckpoint(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIsNone(out)
         self.assertIn('SQLite sidecar', err)
+
+    def test_final_digest_rejects_changed_bytes_when_stat_appears_unchanged(self):
+        import paperless_probe
+        original = restore_pair_cli.choose
+
+        def mutate_after_scan(*args, **kwargs):
+            result = original(*args, **kwargs)
+            self.mutate("UPDATE documents_document SET title='changed' WHERE id=2")
+            return result
+
+        with patch.object(paperless_probe, "checkpoint_identity", return_value=(1, 2, 3, 4, 5)), \
+             patch.object(restore_pair_cli, "checkpoint_identity", return_value=(1, 2, 3, 4, 5)), \
+             patch.object(restore_pair_cli, "choose", mutate_after_scan):
+            code, out, _ = self.run_cli()
+        self.assertEqual(code, 3)
+        self.assertIn('database bytes differ', out['checkpoint']['reason'])
+        self.assertIsNone(out['recommendation'])
 
     def test_subset_and_edited_receipt_do_not_pass(self):
         self.mutate('DELETE FROM documents_document WHERE id=2')
