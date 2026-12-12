@@ -15,14 +15,76 @@ TABLE = "documents_document"
 COLUMNS = {"id", "filename", "checksum", "archive_filename", "archive_checksum"}
 SHA256 = re.compile(r"[0-9a-fA-F]{64}\Z")
 
+class CheckpointMismatch(ValueError):
+    """A validly framed checkpoint does not match the supplied inputs."""
+
+
+def read_checkpoint(path, pinned_sha256, snapshot_id, database):
+    """Compare against an externally pinned Restic checkpoint receipt."""
+    if not SHA256.fullmatch(pinned_sha256) or not SHA256.fullmatch(snapshot_id):
+        raise ValueError("checkpoint pin and Restic snapshot ID must be full SHA-256 hex")
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("checkpoint receipt must be a regular file")
+    with path.open("rb") as stream:
+        raw = stream.read(4097)
+    if len(raw) > 4096:
+        raise ValueError("checkpoint receipt exceeds 4096 bytes")
+    if hashlib.sha256(raw).hexdigest() != pinned_sha256.lower():
+        raise CheckpointMismatch("checkpoint receipt does not match its independent pin")
+
+    def unique(items):
+        obj = dict(items)
+        if len(obj) != len(items):
+            raise ValueError("duplicate checkpoint receipt fields")
+        return obj
+
+    try:
+        r = json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
+    except RecursionError as exc:
+        raise ValueError("checkpoint JSON is too deeply nested") from exc
+    if (not isinstance(r, dict)
+            or set(r) != {"schema", "restic_snapshot_id", "database_sha256",
+                          "document_count", "document_ids_sha256"}
+            or type(r["schema"]) is not int or r["schema"] != 1
+            or type(r["document_count"]) is not int or r["document_count"] < 1
+            or any(not isinstance(r[k], str) or not SHA256.fullmatch(r[k])
+                   for k in ("restic_snapshot_id", "database_sha256", "document_ids_sha256"))):
+        raise ValueError("invalid checkpoint receipt")
+    if snapshot_id.lower() != r["restic_snapshot_id"].lower():
+        raise CheckpointMismatch("Restic snapshot ID differs from the pinned checkpoint")
+    require_standalone(database)
+    with database.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != r["database_sha256"].lower():
+            raise CheckpointMismatch("database bytes differ from the pinned checkpoint")
+    return r
+
+
 def present(x):
     return x.exists() or x.is_symlink()
 
-def clean_database(path):
+def require_standalone(path):
     if path.is_symlink() or not path.is_file():
         raise ValueError("database snapshot must be a regular file, not a symlink")
     if any(present(path.with_name(path.name + suffix)) for suffix in ("-wal", "-shm", "-journal")):
         raise ValueError("SQLite sidecar found; provide a complete standalone copy from the backup API or a stopped application")
+
+
+def checkpoint_identity(path):
+    """Detect ordinary filesystem changes; this does not lock or snapshot the input."""
+    require_standalone(path)
+    state = path.lstat()
+    if not stat.S_ISREG(state.st_mode):
+        raise ValueError("database snapshot must remain a regular file")
+    return state.st_dev, state.st_ino, state.st_size, state.st_mtime_ns, state.st_ctime_ns
+
+
+def ensure_checkpoint_identity(path, identity):
+    if checkpoint_identity(path) != identity:
+        raise CheckpointMismatch("database changed while verifying the checkpoint")
+
+
+def clean_database(path):
+    require_standalone(path)
     with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro&immutable=1", uri=True)) as db:
         db.execute("PRAGMA trusted_schema=OFF")
         db.execute("PRAGMA query_only=ON")
@@ -148,8 +210,15 @@ def find_relocated(rows, snapshots, cache):
             "all_required_bytes_found":not unverified,"unresolved":unverified,"sources":plan,
             "missing_hashes_to_search":initial_count,"candidate_files_scanned":scanned}
 
-def choose(databases, media, *, plan_relocated=False):
+def choose(databases, media, *, plan_relocated=False, checkpoint=None):
     docs=[clean_database(p) for p in databases]
+    if checkpoint is not None:
+        ids = hashlib.sha256()
+        for row in docs[0]:
+            ids.update(f"{row[0]}\n".encode("ascii"))
+        if (len(docs[0]) != checkpoint["document_count"]
+                or ids.hexdigest() != checkpoint["document_ids_sha256"].lower()):
+            raise CheckpointMismatch("catalog IDs differ from the independently recorded checkpoint")
     if any(p.is_symlink() or not p.is_dir() for p in media):
         raise ValueError("media root must be a directory, not a symlink")
     cache={}
