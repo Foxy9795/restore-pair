@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "restore-pair"
-version = "0.3.0rc2"
+version = "0.3.0rc3"
 description = "Compare existing Immich or Paperless database and media backups before restoring"
 readme = "README.md"
 requires-python = ">=3.11"

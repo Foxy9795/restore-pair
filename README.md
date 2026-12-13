@@ -11,6 +11,10 @@ Find a consistent combination of database and media snapshots **before** you ove
 
 Download `restore_pair-0.3.0rc2-py3-none-any.whl` from the pinned
 [v0.3.0-rc.2 GitHub prerelease](https://github.com/Foxy9795/restore-pair/releases/tag/v0.3.0-rc.2).
+The rc.2 wheel does not include the Paperless checkpoint check. For that
+check, use 0.3.0rc3 built from source and follow the
+[checkpoint operator guide](docs/paperless-checkpoint.md).
+
 Use a fresh Python 3.11+ virtual environment and run this from the download
 directory, not a Restore Pair checkout. There are no runtime dependencies.
 
