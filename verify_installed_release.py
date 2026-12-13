@@ -101,6 +101,64 @@ def verify_forgejo(root, run):
     print("Installed Forgejo LFS: matched and same-size crossed copies distinguished; inputs unchanged")
 
 
+def verify_paperless_checkpoint(root, run):
+    fixture = root / "paperless-checkpoint"
+    media_dir = fixture / "media"
+    original = media_dir / "documents" / "originals" / "example.pdf"
+    original.parent.mkdir(parents=True)
+    content = b"release gate Paperless original"
+    original.write_bytes(content)
+
+    def digest(raw):
+        return hashlib.sha256(raw).hexdigest()
+
+    database = fixture / "checkpoint.sqlite"
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute("CREATE TABLE documents_document(id INTEGER PRIMARY KEY, filename TEXT, "
+                   "checksum TEXT, archive_filename TEXT, archive_checksum TEXT, title TEXT)")
+        db.execute("INSERT INTO documents_document VALUES (1, ?, ?, NULL, NULL, ?)",
+                   (original.name, digest(content), "captured"))
+    crossed = fixture / "crossed.sqlite"
+    shutil.copyfile(database, crossed)
+    with closing(sqlite3.connect(crossed)) as db, db:
+        db.execute("UPDATE documents_document SET title = 'later' WHERE id = 1")
+
+    snapshot = "3" * 64
+    receipt = fixture / "checkpoint.json"
+    raw = json.dumps({
+        "schema": 1,
+        "restic_snapshot_id": snapshot,
+        "database_sha256": digest(database.read_bytes()),
+        "document_count": 1,
+        "document_ids_sha256": digest(b"1\n"),
+    }).encode("ascii")
+    receipt.write_bytes(raw)
+    args = ["paperless", "--format", "json", "--media", str(media_dir)]
+    pinned = ["--checkpoint-receipt", str(receipt), "--checkpoint-sha256", digest(raw),
+              "--restic-snapshot-id", snapshot]
+    inputs = (database, crossed, receipt, original)
+    before = tuple(p.read_bytes() for p in inputs)
+
+    def check(db, status=0):
+        return json.loads(run([*args, "--db", str(db), *pinned], status))
+
+    good = check(database)
+    assert good["checkpoint"]["status"] == "match", good
+    assert good["recommendation"] is not None, good
+    legacy = json.loads(run([*args, "--db", str(crossed)]))
+    assert legacy["recommendation"] is not None, legacy
+    mismatch = check(crossed, 3)
+    assert "database bytes differ" in mismatch["checkpoint"]["reason"], mismatch
+    assert mismatch["recommendation"] is None, mismatch
+    assert tuple(p.read_bytes() for p in inputs) == before
+    original.unlink()
+    missing = check(database, 3)
+    assert missing["checkpoint"]["status"] == "match", missing
+    assert missing["recommendation"] is None, missing
+    assert tuple(p.read_bytes() for p in inputs[:-1]) == before[:-1]
+    print("Installed Paperless: checkpoint matched, crossed database and missing media rejected")
+
+
 def verify(cli, expected_version):
     assert importlib.metadata.version("restore-pair") == expected_version
     with TemporaryDirectory(prefix="restore-pair-release-") as temp:
@@ -150,6 +208,7 @@ def verify(cli, expected_version):
         assert not list(run_dir.iterdir())
         print("Inputs stayed byte-identical; no restore was staged.")
         verify_forgejo(root, run)
+        verify_paperless_checkpoint(root, run)
         assert not list(run_dir.iterdir())
 
 

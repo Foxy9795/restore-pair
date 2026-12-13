@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0rc3 — prerelease candidate
+
+- Add an opt-in Paperless checkpoint check for one explicitly selected Restic
+  snapshot. Requires a separately pinned receipt, full snapshot ID, and a
+  stable, detached SQLite backup with matching media.
+- Reject a changed database even if document IDs and media still match.
+  A matched checkpoint still requires referenced media to pass verification.
+- Exercise the installed CLI with matching, crossed-database, and missing-media
+  fixtures. This check does not authenticate Restic provenance, infer freshness,
+  or certify that Paperless can be restored. See the
+  [operator guide](docs/paperless-checkpoint.md) for prerequisites and limits.
+
 ## 0.3.0rc2 — prerelease candidate
 
 - Bring the installed synthetic demo and experimental single-file Forgejo LFS
